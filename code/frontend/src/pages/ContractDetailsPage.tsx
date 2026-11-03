@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { ContractActions } from '../components/contracts/ContractActions';
 import { ContractStatusPill } from '../components/contracts/ContractStatusPill';
+import { DeliverableList } from '../components/contracts/DeliverableList';
+import { DisputeCard } from '../components/contracts/DisputeCard';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
@@ -12,6 +15,7 @@ import {
   formatPaise,
   formatPostedAgo,
 } from '../lib/format';
+import { useAuth } from '../hooks/useAuth';
 import { ApiError, errorMessage } from '../services/apiClient';
 import { contractApi } from '../services/contractApi';
 import type { ContractDetail } from '../types/application';
@@ -20,6 +24,7 @@ type LoadState = 'loading' | 'ready' | 'missing' | 'error';
 
 export function ContractDetailsPage() {
   const { contractId } = useParams<{ contractId: string }>();
+  const { user } = useAuth();
   const [contract, setContract] = useState<ContractDetail | null>(null);
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +76,9 @@ export function ContractDetailsPage() {
     );
   }
 
+  const role =
+    user?.id === contract.poster.id ? 'poster' : user?.id === contract.worker.id ? 'worker' : null;
+
   return (
     <article className="gig-details">
       <Link className="gig-details__back" to="/contracts">&larr; Back to contracts</Link>
@@ -91,6 +99,13 @@ export function ContractDetailsPage() {
               <p key={index}>{paragraph}</p>
             ))}
           </section>
+          {contract.dispute ? (
+            <DisputeCard dispute={contract.dispute} amountPaise={contract.amount_paise} />
+          ) : null}
+          <section className="gig-details__scope">
+            <h2>Deliverables</h2>
+            <DeliverableList contractId={contract.id} deliverables={contract.deliverables} />
+          </section>
           <section className="gig-details__scope">
             <h2>Status history</h2>
             <ol className="contract-history">
@@ -103,7 +118,8 @@ export function ContractDetailsPage() {
                     </span>
                   </div>
                   <p className="field__hint">
-                    By {event.actor.roll_no} · {formatPostedAgo(event.created_at)}
+                    By {event.actor ? event.actor.roll_no : 'the system'} ·{' '}
+                    {formatPostedAgo(event.created_at)}
                   </p>
                 </li>
               ))}
@@ -111,6 +127,7 @@ export function ContractDetailsPage() {
           </section>
         </div>
         <aside className="gig-details__aside">
+          {role ? <ContractActions contract={contract} role={role} onChange={setContract} /> : null}
           <div className="summary-card">
             <h2 className="summary-card__title">Agreement</h2>
             <dl className="summary-card__list">
@@ -122,6 +139,10 @@ export function ContractDetailsPage() {
               </div>
               <div><dt>In escrow</dt><dd>{formatPaise(contract.escrow_held_paise)}</dd></div>
               <div><dt>Deadline</dt><dd>{formatDate(contract.deadline)}</dd></div>
+              <div>
+                <dt>Revisions used</dt>
+                <dd>{contract.revisions_used} of {contract.max_revisions}</dd>
+              </div>
               {contract.duration_days ? (
                 <div><dt>Expected effort</dt><dd>{contract.duration_days} days</dd></div>
               ) : null}
@@ -131,8 +152,9 @@ export function ContractDetailsPage() {
           </div>
           <p className="payments-note">
             The agreed amount moved from the poster&apos;s wallet into escrow when the contract
-            was awarded. Delivery and release to the worker arrive in a later release. Wallet
-            balances are simulated; no real money moves.
+            was awarded. The worker is paid when the poster confirms the delivery, when the review
+            window closes, or by an administrator&apos;s ruling. Wallet balances are simulated; no
+            real money moves.
           </p>
         </aside>
       </div>

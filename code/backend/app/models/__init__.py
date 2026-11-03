@@ -1,5 +1,6 @@
 from app.models.application import Application, ApplicationStatus
 from app.models.contract import Contract, ContractStatus, ContractStatusHistory
+from app.models.delivery import Deliverable, Dispute, DisputeOutcome
 from app.models.gig import Gig, GigCategory, GigState
 from app.models.ledger import (
     Account,
@@ -20,6 +21,9 @@ __all__ = [
     "Contract",
     "ContractStatus",
     "ContractStatusHistory",
+    "Deliverable",
+    "Dispute",
+    "DisputeOutcome",
     "Gig",
     "GigCategory",
     "GigState",

@@ -4,6 +4,8 @@ interface NavItem {
   to: string;
   label: string;
   icon: ReactNode;
+  /** Shown to administrators only. */
+  adminOnly?: boolean;
 }
 
 /** Inline strokes rather than an icon package: four glyphs is not a dependency. */
@@ -76,6 +78,17 @@ export const NAV_ITEMS: NavItem[] = [
       <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}>
         <circle cx="12" cy="8.5" r="3.75" />
         <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      </svg>
+    ),
+  },
+  {
+    to: '/admin/disputes',
+    label: 'Disputes',
+    adminOnly: true,
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}>
+        <path d="M12 3v18M5 7h14M5 7l-2.5 6a3 3 0 0 0 5 0L5 7ZM19 7l-2.5 6a3 3 0 0 0 5 0L19 7Z" />
+        <path d="M8 21h8" />
       </svg>
     ),
   },

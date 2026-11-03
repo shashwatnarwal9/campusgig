@@ -27,8 +27,9 @@ export interface ApplicationSummary {
   accepted: number;
   rejected: number;
   completed: number;
-  /** Budget of completed work. No payment system exists yet. */
+  /** What escrow has paid this student, from the ledger. */
   earned: string;
+  /** Agreed amount of their contracts that have not settled yet. */
   in_progress_value: string;
 }
 
@@ -57,8 +58,50 @@ export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 export interface ContractHistoryItem {
   previous_status: ContractStatus;
   new_status: ContractStatus;
-  actor: Poster;
+  /** Null when the system acted, such as a release when the review window closed. */
+  actor: Poster | null;
   created_at: string;
+}
+
+export interface Deliverable {
+  id: string;
+  filename: string;
+  size_bytes: number;
+  sha256: string;
+  note: string | null;
+  created_at: string;
+  uploader: Poster;
+}
+
+export type DisputeOutcome = 'RELEASED' | 'REFUNDED' | 'SPLIT';
+
+export interface Dispute {
+  id: string;
+  reason: string;
+  created_at: string;
+  /** Null when the system opened it because the delivery deadline passed. */
+  raised_by: Poster | null;
+  outcome: DisputeOutcome | null;
+  worker_share_paise: number | null;
+  resolution_note: string | null;
+  resolved_at: string | null;
+}
+
+export interface SignedLink {
+  /** Relative to the API origin; valid for a few minutes. */
+  url: string;
+  expires_at: string;
+}
+
+export interface UploadTicket extends SignedLink {
+  object_key: string;
+  max_bytes: number;
+}
+
+export interface UploadReceipt {
+  object_key: string;
+  sha256: string;
+  size_bytes: number;
 }
 
 export interface ContractSummary {
@@ -82,6 +125,9 @@ export interface ContractDetail extends ContractSummary {
   revisions_used: number;
   updated_at: string;
   history: ContractHistoryItem[];
+  deliverables: Deliverable[];
+  dispute: Dispute | null;
+  max_revisions: number;
   /** Still held in escrow for this contract, read from the ledger. */
   escrow_held_paise: number;
 }

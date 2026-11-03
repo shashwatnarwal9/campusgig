@@ -112,14 +112,6 @@ export function ApplicantList({ gigId, onChange }: ApplicantListProps) {
                       </Button>
                     </>
                   ) : null}
-                  {applicant.status === 'ACCEPTED' ? (
-                    <Button
-                      onClick={() => decide(applicant.id, 'COMPLETED')}
-                      loading={busy === applicant.id}
-                    >
-                      Mark complete
-                    </Button>
-                  ) : null}
                 </div>
               </motion.li>
             ))}

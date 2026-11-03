@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1 import applications, auth, contracts, gigs, profile, wallet
+from app.api.v1 import admin, applications, auth, contracts, gigs, profile, storage, wallet
 from app.core.config import settings
 
 api_router = APIRouter(prefix=settings.api_v1_prefix)
@@ -10,5 +10,7 @@ api_router.include_router(applications.router)
 api_router.include_router(contracts.router)
 api_router.include_router(wallet.router)
 api_router.include_router(profile.router)
+api_router.include_router(storage.router)
+api_router.include_router(admin.router)
 
 __all__ = ["api_router"]

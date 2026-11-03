@@ -1,11 +1,9 @@
 import uuid
-from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.application import Application, ApplicationStatus
-from app.models.gig import Gig
 
 
 def create(
@@ -78,26 +76,7 @@ def count_by_status(db: Session, applicant_id: uuid.UUID) -> dict[str, int]:
     return {str(status): count for status, count in rows}
 
 
-def sum_budget_by_status(
-    db: Session, applicant_id: uuid.UUID, status: ApplicationStatus
-) -> Decimal:
-    """Total gig value for the applicant's applications in a given status.
-
-    This is the budget of work, not money that moved - there is no payment
-    system yet, and callers must label it accordingly.
-    """
-    total = db.scalar(
-        select(func.coalesce(func.sum(Gig.budget), 0))
-        .select_from(Application)
-        .join(Gig, Gig.id == Application.gig_id)
-        .where(Application.applicant_id == applicant_id, Application.status == status)
-    )
-    return Decimal(total or 0)
-
-
-def reject_other_pending(
-    db: Session, gig_id: uuid.UUID, keep_application_id: uuid.UUID
-) -> None:
+def reject_other_pending(db: Session, gig_id: uuid.UUID, keep_application_id: uuid.UUID) -> None:
     """Accepting one applicant closes the door on the rest."""
     others = db.scalars(
         select(Application).where(

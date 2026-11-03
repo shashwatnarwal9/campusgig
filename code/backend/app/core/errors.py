@@ -135,6 +135,72 @@ class IdempotencyKeyReused(DomainError):
     message = "This Idempotency-Key was already used for a different request."
 
 
+class NotContractWorker(DomainError):
+    status_code = 403
+    code = "not_contract_worker"
+    message = "Only the worker on this contract can do that."
+
+
+class NotContractPoster(DomainError):
+    status_code = 403
+    code = "not_contract_poster"
+    message = "Only the poster on this contract can do that."
+
+
+class RevisionLimitReached(DomainError):
+    status_code = 409
+    code = "revision_limit_reached"
+    message = "This contract has used all of its revisions."
+
+
+class InvalidSignature(DomainError):
+    status_code = 403
+    code = "invalid_signature"
+    message = "This link is invalid or has expired."
+
+
+class ObjectAlreadyExists(DomainError):
+    status_code = 409
+    code = "object_already_exists"
+    message = "A file has already been uploaded to this link."
+
+
+class UploadNotFound(DomainError):
+    status_code = 422
+    code = "upload_not_found"
+    message = "No uploaded file was found for this deliverable. Upload it first."
+
+
+class DeliverableHashMismatch(DomainError):
+    status_code = 422
+    code = "deliverable_hash_mismatch"
+    message = "The uploaded file does not match the hash you sent."
+
+
+class AdminOnly(DomainError):
+    status_code = 403
+    code = "admin_only"
+    message = "Only an administrator can do that."
+
+
+class AdminIsParty(DomainError):
+    status_code = 403
+    code = "admin_is_party"
+    message = "An administrator cannot rule on a dispute they are part of."
+
+
+class DisputeNotFound(DomainError):
+    status_code = 404
+    code = "dispute_not_found"
+    message = "Dispute not found."
+
+
+class InvalidSplit(DomainError):
+    status_code = 422
+    code = "invalid_split"
+    message = "A split must give the worker more than nothing and less than the full amount."
+
+
 class GigNotFound(DomainError):
     status_code = 404
     code = "gig_not_found"

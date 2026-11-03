@@ -19,14 +19,16 @@ from app.core.errors import (
 from app.models.application import Application, ApplicationStatus
 from app.models.gig import GigState
 from app.models.user import User
-from app.repositories import application_repo, gig_repo
+from app.repositories import application_repo, contract_repo, gig_repo, ledger_repo
 from app.services import contract_service
 from app.services.gig_service import MAX_PAGE_SIZE
 
-# Only the gig owner drives these, and only forwards.
+# Only the gig owner drives these, and only forwards. ACCEPTED -> COMPLETED is not
+# a poster action any more: the contract completes the application when it pays
+# the worker (contract_service.mark_paid).
 ALLOWED_TRANSITIONS: dict[ApplicationStatus, set[ApplicationStatus]] = {
     ApplicationStatus.APPLIED: {ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED},
-    ApplicationStatus.ACCEPTED: {ApplicationStatus.COMPLETED},
+    ApplicationStatus.ACCEPTED: set(),
     ApplicationStatus.REJECTED: set(),
     ApplicationStatus.COMPLETED: set(),
 }
@@ -78,14 +80,11 @@ def my_summary(db: Session, applicant: User) -> dict[str, Decimal | int]:
         "accepted": counts.get(ApplicationStatus.ACCEPTED, 0),
         "rejected": counts.get(ApplicationStatus.REJECTED, 0),
         "completed": counts.get(ApplicationStatus.COMPLETED, 0),
-        # Budget of completed work. No payment has actually moved: there is no
-        # escrow or ledger in this release, and the UI says so.
-        "earned": application_repo.sum_budget_by_status(
-            db, applicant.id, ApplicationStatus.COMPLETED
-        ),
-        "in_progress_value": application_repo.sum_budget_by_status(
-            db, applicant.id, ApplicationStatus.ACCEPTED
-        ),
+        # What escrow has actually paid this student, from the ledger.
+        "earned": Decimal(ledger_repo.paid_out_to(db, applicant.id)) / 100,
+        # The agreed amount of their contracts that have not settled yet.
+        "in_progress_value": Decimal(contract_repo.unsettled_amount_for_worker(db, applicant.id))
+        / 100,
     }
 
 

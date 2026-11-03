@@ -36,8 +36,10 @@ export class NetworkError extends Error {
 type QueryValue = string | number | undefined | null;
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
   body?: unknown;
+  /** Sent as raw bytes, for uploads to a signed storage address. */
+  blob?: Blob;
   /** Sent as multipart/form-data; the browser sets the boundary itself. */
   formData?: FormData;
   query?: Record<string, QueryValue>;
@@ -62,11 +64,12 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, formData, query, signal, idempotencyKey } = options;
+  const { method = 'GET', body, blob, formData, query, signal, idempotencyKey } = options;
 
   const headers: Record<string, string> = {};
   // Never set Content-Type for FormData: fetch must add the multipart boundary.
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (blob) headers['Content-Type'] = 'application/octet-stream';
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
   let response: Response;
@@ -75,7 +78,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       method,
       credentials: 'include',
       headers: Object.keys(headers).length ? headers : undefined,
-      body: formData ?? (body === undefined ? undefined : JSON.stringify(body)),
+      body: blob ?? formData ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     });
   } catch (error) {

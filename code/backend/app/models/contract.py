@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
 from app.models.application import Application
+from app.models.delivery import Deliverable, Dispute
 from app.models.gig import Gig, GigCategory
 from app.models.user import User
 
@@ -86,6 +87,14 @@ class Contract(Base, TimestampMixin):
         order_by="(ContractStatusHistory.created_at, ContractStatusHistory.id)",
         lazy="selectin",
     )
+    deliverables: Mapped[list[Deliverable]] = relationship(
+        Deliverable,
+        order_by="(Deliverable.created_at, Deliverable.id)",
+        lazy="selectin",
+    )
+    dispute: Mapped[Dispute | None] = relationship(
+        Dispute, back_populates="contract", uselist=False, lazy="selectin"
+    )
 
     @property
     def poster(self) -> User:
@@ -112,6 +121,17 @@ class Contract(Base, TimestampMixin):
             name="ck_contracts_duration_range",
         ),
         Index("ix_contracts_worker_created_at", "worker_id", text("created_at DESC")),
+        # The sweeper's two scans: expired confirmation windows, missed deadlines.
+        Index(
+            "ix_contracts_delivered_confirmation",
+            "confirmation_deadline",
+            postgresql_where=text("status = 'DELIVERED'"),
+        ),
+        Index(
+            "ix_contracts_accepted_deadline",
+            "deadline",
+            postgresql_where=text("status = 'ACCEPTED'"),
+        ),
     )
 
 
@@ -132,14 +152,15 @@ class ContractStatusHistory(Base):
     new_status: Mapped[ContractStatus] = mapped_column(
         Enum(ContractStatus, name="contract_status", create_type=False), nullable=False
     )
-    actor_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    # Null when the system acted: the timeout sweeper has no user behind it.
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )
 
     contract: Mapped[Contract] = relationship(back_populates="history")
-    actor: Mapped[User] = relationship(User, lazy="joined")
+    actor: Mapped[User | None] = relationship(User, lazy="joined")
 
     __table_args__ = (Index("ix_contract_history_contract_created", "contract_id", "created_at"),)

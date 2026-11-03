@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.models.contract import Contract
 from app.models.ledger import Account, AccountKind, LedgerEntry, LedgerReason, LedgerTransaction
 
 
@@ -128,3 +129,23 @@ def list_entries_for_owner(
         .all()
     )
     return list(rows), total
+
+
+def paid_out_to(db: Session, user_id: uuid.UUID) -> int:
+    """Paise escrow has paid into the user's available account as a worker."""
+    return int(
+        db.scalar(
+            select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0))
+            .join(LedgerTransaction, LedgerEntry.transaction_id == LedgerTransaction.id)
+            .join(Account, LedgerEntry.account_id == Account.id)
+            .join(Contract, LedgerTransaction.contract_id == Contract.id)
+            .where(
+                Account.owner_id == user_id,
+                Account.kind == AccountKind.AVAILABLE,
+                Contract.worker_id == user_id,
+                LedgerTransaction.reason.in_(
+                    (LedgerReason.ESCROW_RELEASE, LedgerReason.ESCROW_SPLIT)
+                ),
+            )
+        )
+    )

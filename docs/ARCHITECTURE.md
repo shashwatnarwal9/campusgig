@@ -1,7 +1,8 @@
 # CampusGig — Architecture
 
-Scope of this document: Milestones 1 to 5 (authentication, gigs, applications,
-contracts, escrow and ledger). Section H covers the Milestone 5 ledger.
+Scope of this document: Milestones 1 to 6 (authentication, gigs, applications,
+contracts, escrow and ledger, delivery and disputes). Section H covers the
+Milestone 5 ledger and section I the Milestone 6 contract lifecycle.
 Later milestones extend it; nothing here is designed to be thrown away.
 
 ## A. Proposed architecture
@@ -280,7 +281,7 @@ dependency; no per-route manual checks and no auth logic in route bodies.
 | POST | `/api/v1/gigs/{gig_id}/apply` | session | apply to a gig |
 | GET | `/api/v1/gigs/{gig_id}/applications` | poster | who applied to my gig |
 | GET | `/api/v1/applications/me` | session | my applications plus summary totals |
-| PATCH | `/api/v1/applications/{id}` | poster | accept / decline / complete |
+| PATCH | `/api/v1/applications/{id}` | poster | accept / decline (completion now comes from the contract) |
 | GET | `/api/v1/profile` | session | my profile |
 | PATCH | `/api/v1/profile` | session | update the bio |
 | POST | `/api/v1/profile/avatar` | session | upload a profile picture |
@@ -290,6 +291,17 @@ dependency; no per-route manual checks and no auth logic in route bodies.
 | GET | `/api/v1/wallet` | session | available and held balances, in paise |
 | GET | `/api/v1/wallet/entries` | session | my ledger entries, newest first, paginated |
 | POST | `/api/v1/wallet/deposits` | session + `Idempotency-Key` | simulated top-up |
+| POST | `/api/v1/contracts/{id}/deliverables/upload-url` | worker | object key + short-lived signed PUT address |
+| PUT | `/api/v1/storage/{key}` | signature | upload the file; returns its size and SHA-256 |
+| POST | `/api/v1/contracts/{id}/deliverables` | worker | record the upload (key + hash); ACCEPTED/REVISION -> DELIVERED |
+| GET | `/api/v1/contracts/{id}/deliverables/{did}/download-url` | participant or admin | short-lived signed GET address |
+| GET | `/api/v1/storage/{key}` | signature | the file, always as an `application/octet-stream` attachment |
+| POST | `/api/v1/contracts/{id}/revision` | poster | DELIVERED -> REVISION |
+| POST | `/api/v1/contracts/{id}/confirm` | poster | DELIVERED -> RELEASED, pays the worker |
+| POST | `/api/v1/contracts/{id}/dispute` | participant | DELIVERED -> DISPUTED, funds stay held |
+| GET | `/api/v1/admin/disputes` | admin | dispute queue (`state` = open, resolved or all) |
+| GET | `/api/v1/admin/disputes/{id}` | admin | evidence timeline with hashes and download links |
+| POST | `/api/v1/admin/disputes/{id}/resolve` | admin | RELEASED / REFUNDED / SPLIT ruling |
 | GET | `/media/{path}` | none | uploaded files, served by random UUID name |
 
 `GET /api/v1/gigs` query params, all validated server-side by Pydantic:
@@ -359,7 +371,9 @@ redirects to `/login` carrying the attempted path. The API client is a single
 | Injection | SQLAlchemy parameter binding only; no string-built SQL |
 | Unbounded queries | `page_size` capped at 50; every list endpoint paginated |
 | Malicious uploads | File type decided by magic bytes, never the client's Content-Type; size capped while streaming, not after; stored under a random UUID name so a client filename can never carry a path or a second extension |
-| Uploaded file exposure | Served from `/media` under unguessable UUID names - a capability URL, not an access check. Good enough for an avatar; move behind an authenticated endpoint before anything private lives here |
+| Uploaded file exposure | Avatars and resumes are served from `/media` under unguessable UUID names - a capability URL, not an access check. Deliverables never go there: they live under `DELIVERABLE_ROOT` and are reachable only through HMAC-signed links that expire after `SIGNED_URL_TTL_SECONDS`, issued only to the contract's parties or an administrator |
+| Malicious deliverables | Downloads are always `application/octet-stream` attachments with `nosniff`, so an uploaded HTML or SVG file cannot run script on the API origin. Content scanning (NFR-21) is still deferred |
+| Evidence tampering | Objects are write-once (a second upload to a key is refused); deliverable rows are append-only; the stored file is re-hashed before a deliverable is accepted |
 | Privilege escalation on gigs | `poster_id` and `state` are absent from `GigCreate`; the poster is the session user and new gigs are always OPEN |
 | Acting on someone else's gig | Status changes and the applicant list check `gig.poster_id` against the session user, so an applicant cannot promote their own application |
 | Secret leakage | All secrets from env; `.env.example` holds placeholders only; `.env` gitignored; the app refuses to boot in production with a default `AUTH_SECRET` |
@@ -414,7 +428,41 @@ one balanced transaction: two entries for release or refund, three for a split.
 The caller must hold the contract row lock and validate the Figure 3.1
 transition; Milestone 6 adds those callers.
 
-## I. Development sequence
+## I. Contract lifecycle (Milestone 6)
+
+`contract_service.TRANSITIONS` is Figure 3.1 as a table of
+`(state, trigger) -> state`; `apply_transition` is the only code that changes a
+contract's status, and anything not in the table is a 409. Every caller locks
+the contract row first and re-reads its state under the lock.
+
+| # | Edge | Who | Ledger effect |
+|---|---|---|---|
+| 1 | OPEN -> ACCEPTED | poster awards | hold |
+| 2 / 4 | ACCEPTED or REVISION -> DELIVERED | worker submits a deliverable | none |
+| 3 | DELIVERED -> REVISION | poster, while `revisions_used < MAX_REVISIONS` | none |
+| 5 | DELIVERED -> RELEASED | poster confirms | release |
+| 6 | DELIVERED -> RELEASED | sweeper, when `confirmation_deadline` passes | release |
+| 7 | DELIVERED -> DISPUTED | either party | none |
+| 8 | ACCEPTED -> DISPUTED | sweeper, when `deadline` passes | none |
+| 9 / 10 / 11 | DISPUTED -> RELEASED / REFUNDED / SPLIT | administrator (not a party) | release / refund / split |
+
+Upload flow (SRS Figure 2.8): the worker asks for an upload ticket, PUTs the file
+straight to the signed address (the server streams it to a temporary file, caps
+the size, hashes it, then hard-links it into place so a key is written once),
+then submits the key and the browser-computed SHA-256. The server re-hashes the
+stored file and refuses a mismatch before recording the deliverable.
+
+The sweeper (`app/jobs/sweeper.py`) runs in a daemon thread started by the API
+lifespan. Each contract is its own transaction under its row lock, so when a
+poster's confirmation and the sweeper race, whichever locks second finds the
+contract already released and writes nothing: exactly one settlement.
+
+Tables added by migration `0006`: `deliverables` (append-only; key, SHA-256,
+size, display filename) and `disputes` (one per contract; the raised part is
+frozen and a ruling can be recorded once). `contract_status_history.actor_id`
+became nullable for system transitions.
+
+## J. Development sequence
 
 See the table in [PROJECT_PLAN.md](PROJECT_PLAN.md). Order: foundation ->
 signup -> login/session -> frontend auth -> end-to-end integration ->

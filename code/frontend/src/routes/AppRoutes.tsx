@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { AppLayout } from '../layouts/AppLayout';
+import { AdminDisputePage } from '../pages/AdminDisputePage';
+import { AdminDisputesPage } from '../pages/AdminDisputesPage';
 import { AppliedGigsPage } from '../pages/AppliedGigsPage';
 import { ContractDetailsPage } from '../pages/ContractDetailsPage';
 import { ContractsPage } from '../pages/ContractsPage';
@@ -12,6 +14,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { SignupPage } from '../pages/SignupPage';
 import { WalletPage } from '../pages/WalletPage';
+import { AdminRoute } from './AdminRoute';
 import { GuestRoute } from './GuestRoute';
 import { ProtectedRoute } from './ProtectedRoute';
 
@@ -37,6 +40,10 @@ export function AppRoutes() {
           <Route path="/contracts/:contractId" element={<ContractDetailsPage />} />
           <Route path="/wallet" element={<WalletPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin/disputes" element={<AdminDisputesPage />} />
+            <Route path="/admin/disputes/:disputeId" element={<AdminDisputePage />} />
+          </Route>
         </Route>
       </Route>
 

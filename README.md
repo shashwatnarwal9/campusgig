@@ -3,7 +3,7 @@
 A university-only gig marketplace for Thapar Institute. Only verified
 `@thapar.edu` accounts can register and use the platform.
 
-**Status: Milestones 1–5 implemented.**
+**Status: Milestones 1–6 implemented.**
 See [PROJECT_PLAN.md](docs/PROJECT_PLAN.md) for milestones and
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
@@ -14,7 +14,8 @@ authenticated session in an HttpOnly cookie. Signup creates the account and send
 the student straight to the login page; there is no email verification step, so
 the backend `@thapar.edu` domain check is the access control.
 
-Behind the login there are six pages, reachable from the sidebar:
+Behind the login there are six pages, reachable from the sidebar, plus a
+dispute queue for administrators:
 
 | Page | What it does |
 |---|---|
@@ -23,6 +24,7 @@ Behind the login there are six pages, reachable from the sidebar:
 | **Applied** (`/applied`) | Every gig you applied for, filterable by status, with report cards for earned value, work in progress, total applications and replies pending. |
 | **Contracts** (`/contracts`) | Contracts where you are the poster or the worker: frozen terms, status history and the amount held in escrow. |
 | **Wallet** (`/wallet`) | Available and escrowed balances, a ledger statement, and simulated top-ups. |
+| **Disputes** (`/admin/disputes`) | Administrators only: the dispute queue, each case's evidence timeline, and the ruling form. |
 | **Profile** (`/profile`) | Profile picture, resume (PDF), a short description, and the read-only details captured at signup. |
 
 A gig's detail page lets you apply with a message. If the gig is yours, you see
@@ -41,15 +43,36 @@ balance does not cover it. Money-moving requests take an `Idempotency-Key`
 header, so a retried request replays the first answer instead of moving funds
 twice.
 
-**No real money moves.** There is no payment gateway: "Add funds" is a simulated
-top-up from the platform account, and the ledger records value only. The
-"earned" figure on the Applied page is still the budget of gigs a poster marked
-complete, not a payout. Releasing escrow to the worker arrives with deliveries in
-Milestone 6; the release, refund and split ledger operations already exist in
-`escrow_service` but are not exposed through the API yet.
+Milestone 6 adds delivery, review and disputes, following the contract state
+machine in the SRS (Figure 3.1). On the contract page:
 
-Not included yet: bidding and counter-offers, deliverable uploads, escrow
-release, disputes, ratings, reputation, admin tooling, and real payments.
+- the **worker** uploads a deliverable straight to a short-lived signed address;
+  the browser sends its SHA-256 and the server checks it against the stored file;
+- the **poster** confirms (escrow is paid to the worker), requests a revision (up
+  to `MAX_REVISIONS`), or raises a dispute; the worker can also dispute;
+- if the poster does nothing, a background **sweeper** releases payment when the
+  review window (`CONFIRMATION_WINDOW_HOURS`) closes, and opens a dispute when a
+  delivery deadline passes with nothing delivered;
+- an **administrator** reviews a disputed contract from its evidence timeline,
+  downloads each file to check it against its recorded hash, and rules for the
+  worker, for the poster, or a split. An administrator can never rule on their
+  own contract.
+
+The poster's old "Mark complete" button is gone: an application now becomes
+COMPLETED when its contract pays the worker, and the Applied page's "earned"
+figure is what escrow actually paid out.
+
+Administrators cannot be created through signup. Promote an existing account
+with `python -m app.scripts.make_admin someone@thapar.edu` (from `code/backend`).
+The sweeper runs inside the API process; `python -m app.jobs.sweeper --once`
+runs a single pass by hand.
+
+**No real money moves.** There is no payment gateway: "Add funds" is a simulated
+top-up from the platform account, and the ledger records value only.
+
+Not included yet: bidding and counter-offers, ratings, reputation, takedowns,
+ledger reconciliation reports, the audit log, upload scanning, and real
+payments.
 
 ## Stack
 
@@ -169,6 +192,10 @@ Full list with placeholder values lives in `code/backend/.env.example` and
 | `SESSION_TTL_MINUTES` | backend | Session lifetime |
 | `MEDIA_ROOT` | backend | Directory for uploaded avatars and resumes (default `media`) |
 | `MAX_AVATAR_BYTES`, `MAX_RESUME_BYTES` | backend | Upload size caps (2 MB / 5 MB) |
+| `DELIVERABLE_ROOT` | backend | Private folder for deliverables, reached only through signed URLs (default `deliverables`) |
+| `MAX_DELIVERABLE_BYTES`, `SIGNED_URL_TTL_SECONDS` | backend | Deliverable size cap (25 MB) and signed-link lifetime (300 s) |
+| `CONFIRMATION_WINDOW_HOURS`, `MAX_REVISIONS` | backend | Review window before automatic release (72 h) and revision limit (2) |
+| `SWEEPER_ENABLED`, `SWEEPER_INTERVAL_SECONDS` | backend | Background timeout sweeper (on, every 60 s) |
 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MINUTES` | backend | Login lockout policy |
 | `VITE_API_BASE_URL` | frontend | Backend base URL, no trailing slash |
 | `TEST_DATABASE_URL` | backend | Optional. Overrides the `<db>_test` default used by pytest |

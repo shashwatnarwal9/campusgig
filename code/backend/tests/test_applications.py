@@ -282,23 +282,37 @@ def test_my_applications_reports_totals(client, logged_in, db):
     assert body["items"][0]["gig"]["title"] == "Proofread a long thesis"
 
 
-def test_earnings_count_completed_work_only(client, logged_in, db):
+def test_earnings_count_escrow_payouts_not_status_labels(client, logged_in, db):
+    """Earned is what escrow paid out (see test_delivery); a status set by hand
+    with no contract or ledger behind it is not money."""
     logged_in()
     gig_id = _gig_by_other(client, db)
     client.post(f"{GIGS}/{gig_id}/apply", json={})
 
     application = db.scalar(select(Application))
-    application.status = ApplicationStatus.ACCEPTED
-    db.commit()
-    summary = client.get(f"{APPLICATIONS}/me").json()["summary"]
-    assert float(summary["earned"]) == 0.0
-    assert float(summary["in_progress_value"]) == 3000.0
-
     application.status = ApplicationStatus.COMPLETED
     db.commit()
     summary = client.get(f"{APPLICATIONS}/me").json()["summary"]
-    assert float(summary["earned"]) == 3000.0
+    assert summary["completed"] == 1
+    assert float(summary["earned"]) == 0.0
     assert float(summary["in_progress_value"]) == 0.0
+
+
+def test_poster_can_no_longer_mark_an_application_complete(client, logged_in, fund, db):
+    """Completion now comes from the contract paying the worker."""
+    logged_in()
+    fund()
+    gig_id = client.post(GIGS, json=gig_payload()).json()["id"]
+    applicant = make_other_student(db)
+    db.add(Application(gig_id=gig_id, applicant_id=applicant.id))
+    db.commit()
+    application = db.scalar(select(Application))
+    url = f"{APPLICATIONS}/{application.id}"
+    assert client.patch(url, json={"status": "ACCEPTED"}).status_code == 200
+
+    response = client.patch(url, json={"status": "COMPLETED"})
+    assert response.status_code == 409
+    assert error_code(response) == "invalid_status_transition"
 
 
 # --- poster-side status changes -------------------------------------------

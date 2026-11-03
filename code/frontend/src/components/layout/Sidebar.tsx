@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Link, NavLink } from 'react-router-dom';
 
 import { NAV_ITEMS } from './navItems';
+import { useAuth } from '../../hooks/useAuth';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -10,6 +11,9 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle, onPost }: SidebarProps) {
+  const { user } = useAuth();
+  const items = NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === 'ADMIN');
+
   return (
     <motion.aside
       className="sidebar"
@@ -69,7 +73,7 @@ export function Sidebar({ collapsed, onToggle, onPost }: SidebarProps) {
       </button>
 
       <nav className="sidebar__nav" aria-label="Main">
-        {NAV_ITEMS.map((item) => (
+        {items.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}

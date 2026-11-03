@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -11,6 +13,7 @@ from app.api.v1 import api_router
 from app.api.v1 import health as health_router
 from app.core.config import settings
 from app.core.errors import DomainError
+from app.jobs import sweeper
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -43,8 +46,22 @@ async def http_error_handler(_request: Request, exc: HTTPException) -> JSONRespo
     return _error(exc.status_code, f"http_{exc.status_code}", detail)
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Confirmation windows and missed deadlines settle on their own (Figure 3.1
+    # transitions 6 and 8). Tests turn this off and call the sweeper directly.
+    if settings.sweeper_enabled:
+        thread, stop = sweeper.start_background()
+        yield
+        stop.set()
+        thread.join(timeout=5)
+    else:
+        yield
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
+        lifespan=lifespan,
         title="CampusGig API",
         version="0.1.0",
         description=(
@@ -57,7 +74,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,  # explicit list; never "*" with credentials
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "OPTIONS"],
         allow_headers=["Content-Type", "Idempotency-Key"],
         expose_headers=["Content-Disposition"],
     )

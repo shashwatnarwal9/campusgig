@@ -29,6 +29,9 @@ const detail = {
   revisions_used: 0,
   updated_at: '2026-10-20T00:00:00Z',
   escrow_held_paise: 123456,
+  deliverables: [],
+  dispute: null,
+  max_revisions: 2,
   history: [
     {
       previous_status: 'OPEN',

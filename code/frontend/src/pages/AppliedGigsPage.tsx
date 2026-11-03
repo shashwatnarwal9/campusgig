@@ -89,7 +89,7 @@ export function AppliedGigsPage() {
             label="Earned"
             value={formatBudget(summary.earned)}
             tone="success"
-            note="Value of completed gigs"
+            note="Paid out from escrow"
           />
           <StatCard
             label="In progress"
@@ -106,9 +106,9 @@ export function AppliedGigsPage() {
       ) : null}
 
       <p className="payments-note">
-        Earnings show the budget of gigs marked complete by the poster. The poster&apos;s funds sit
-        in escrow until release to workers arrives in a later release, so nothing has been paid
-        out yet.
+        Earned is what escrow has paid into your wallet for confirmed or ruled contracts. In
+        progress is the agreed amount of contracts still awaiting delivery or review. Wallet
+        balances are simulated; no real money moves.
       </p>
 
       <div className="section-head">

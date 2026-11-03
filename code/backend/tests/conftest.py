@@ -18,6 +18,9 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ.setdefault("AUTH_SECRET", "test-secret-not-used-anywhere-else")
 # Uploads land in a scratch directory, never the development media folder.
 os.environ.setdefault("MEDIA_ROOT", str(Path(__file__).parent / "_media"))
+os.environ.setdefault("DELIVERABLE_ROOT", str(Path(__file__).parent / "_deliverables"))
+# Tests drive the sweeper directly, with a chosen clock, instead of a thread.
+os.environ["SWEEPER_ENABLED"] = "false"
 
 
 def _from_env_file(key: str) -> str | None:
@@ -65,6 +68,8 @@ from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 
 TABLES = (
+    "disputes",
+    "deliverables",
     "idempotency_keys",
     "ledger_entries",
     "ledger_transactions",
@@ -77,7 +82,13 @@ TABLES = (
     "users",
 )
 # Append-only tables whose triggers refuse TRUNCATE outside the test harness.
-IMMUTABLE_TABLES = ("contract_status_history", "ledger_transactions", "ledger_entries")
+IMMUTABLE_TABLES = (
+    "contract_status_history",
+    "ledger_transactions",
+    "ledger_entries",
+    "deliverables",
+    "disputes",
+)
 
 
 def _ensure_database_exists(url: str) -> None:
@@ -116,6 +127,7 @@ def _clean_tables() -> Iterator[None]:
         for table in IMMUTABLE_TABLES:
             conn.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER USER"))
     shutil.rmtree(settings.media_root, ignore_errors=True)
+    shutil.rmtree(settings.deliverable_root, ignore_errors=True)
     yield
 
 

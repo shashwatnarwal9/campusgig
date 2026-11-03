@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -10,6 +11,10 @@ from app.models.user import User
 
 def get_for_gig(db: Session, gig_id: uuid.UUID) -> Contract | None:
     return db.scalar(select(Contract).where(Contract.gig_id == gig_id))
+
+
+def get(db: Session, contract_id: uuid.UUID) -> Contract | None:
+    return db.get(Contract, contract_id)
 
 
 def get_for_update(db: Session, contract_id: uuid.UUID) -> Contract | None:
@@ -28,7 +33,7 @@ def create_history(
     contract_id: uuid.UUID,
     previous_status: ContractStatus,
     new_status: ContractStatus,
-    actor_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
 ) -> ContractStatusHistory:
     event = ContractStatusHistory(
         contract_id=contract_id,
@@ -83,5 +88,46 @@ def get_for_participant(db: Session, contract_id: uuid.UUID, participant: User) 
             joinedload(Contract.gig),
             joinedload(Contract.worker),
             selectinload(Contract.history).joinedload(ContractStatusHistory.actor),
+        )
+    )
+
+
+def ids_due_for_release(db: Session, now: datetime) -> list[uuid.UUID]:
+    """Delivered contracts whose confirmation window has closed (transition 6)."""
+    return list(
+        db.scalars(
+            select(Contract.id).where(
+                Contract.status == ContractStatus.DELIVERED,
+                Contract.confirmation_deadline <= now,
+            )
+        )
+    )
+
+
+def ids_past_deadline(db: Session, now: datetime) -> list[uuid.UUID]:
+    """Accepted contracts whose delivery deadline passed with nothing delivered (transition 8)."""
+    return list(
+        db.scalars(
+            select(Contract.id).where(
+                Contract.status == ContractStatus.ACCEPTED, Contract.deadline <= now
+            )
+        )
+    )
+
+
+UNSETTLED = (
+    ContractStatus.ACCEPTED,
+    ContractStatus.DELIVERED,
+    ContractStatus.REVISION,
+    ContractStatus.DISPUTED,
+)
+
+
+def unsettled_amount_for_worker(db: Session, worker_id: uuid.UUID) -> int:
+    return int(
+        db.scalar(
+            select(func.coalesce(func.sum(Contract.amount_paise), 0)).where(
+                Contract.worker_id == worker_id, Contract.status.in_(UNSETTLED)
+            )
         )
     )

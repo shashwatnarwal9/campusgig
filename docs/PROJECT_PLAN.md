@@ -12,13 +12,12 @@ verified `@thapar.edu` accounts.
 | 3 | Applications | Apply to a gig, poster accept/decline/complete, applied-gigs report | **Done** as applications; priced bids and withdrawal still pending |
 | 4 | Contracts | Awarded contract snapshots, participant access, status history and guarded transitions | **Done** |
 | 5 | Escrow + Ledger | Double-entry ledger, escrow hold/release, balances, idempotency | **Done** (hold on award, simulated top-ups; release/refund/split exist as services, wired to the API in M6) |
-| 6 | Delivery + Disputes | Deliverable upload, acceptance, dispute raise/resolve, Scheduler timeouts | Not started |
+| 6 | Delivery + Disputes | Deliverable upload, acceptance, dispute raise/resolve, Scheduler timeouts | **Done** (signed-URL storage on local disk; S3/MinIO is a later swap of one module) |
 | 7 | Ratings + Reputation | Post-contract ratings, reputation aggregation | Not started |
 | 8 | Admin + Reconciliation | Admin dispute resolution, ledger reconciliation reports, audit log | Not started |
 
-Milestones 6–8 remain future work. Contracts, their award transition and the
-escrow hold it writes are implemented. Delivery, escrow release, disputes,
-ratings and admin reconciliation are not represented as completed functionality.
+Milestones 7–8 remain future work. Ratings, reputation, takedowns, ledger
+reconciliation and the audit log are not represented as completed functionality.
 
 ## Milestone 5 scope
 
@@ -81,6 +80,34 @@ reconciliation, payment gateways.
 
 Milestone 1 has **no gig-creation UI or API**. Gigs come from a development
 seed script so the read-only browsing flow can be built and tested.
+
+## Milestone 6 scope
+
+Implemented (SRS FR-6.5, FR-6.6, FR-8.1 to FR-8.5; Figure 3.1 transitions 2 to 11):
+
+1. Deliverables uploaded to a private object store through short-lived HMAC-signed
+   URLs; the API records the object key, size and SHA-256, and re-hashes the stored
+   file before accepting the client's hash. Deliverable rows are append-only
+2. Poster confirmation (release), revision requests up to `MAX_REVISIONS`, and
+   disputes from either party on delivered work, each under the contract row lock
+3. Timeout sweeper: release when the confirmation window closes (transition 6) and
+   a system dispute when the delivery deadline passes (transition 8). A
+   confirmation racing the sweeper settles exactly once
+4. Administrator evidence timeline (status history, deliverables with hashes and
+   signed download links, the dispute) and rulings for the worker, the poster, or a
+   split, each one balanced ledger transaction. An administrator who is a party to
+   the contract cannot rule (BR-10); a resolved dispute cannot be edited
+5. `python -m app.scripts.make_admin` promotes an existing account (BR-7)
+
+Decisions taken for this milestone:
+
+- Object storage is a local private folder behind signed URLs rather than S3 or
+  MinIO; `object_store.py` is the only module that would change.
+- The poster's "Mark complete" action was removed. An application becomes
+  COMPLETED when its contract pays the worker (release or split), and "earned"
+  is read from the ledger. A refunded contract leaves its application ACCEPTED.
+- The sweeper runs as a background thread in the API process; row locks make
+  more than one sweeper safe.
 
 ## Development sequence
 
