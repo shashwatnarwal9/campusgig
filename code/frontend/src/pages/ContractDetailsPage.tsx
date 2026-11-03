@@ -5,7 +5,13 @@ import { ContractStatusPill } from '../components/contracts/ContractStatusPill';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
-import { formatBudget, formatCategory, formatDate, formatPostedAgo } from '../lib/format';
+import {
+  formatBudget,
+  formatCategory,
+  formatDate,
+  formatPaise,
+  formatPostedAgo,
+} from '../lib/format';
 import { ApiError, errorMessage } from '../services/apiClient';
 import { contractApi } from '../services/contractApi';
 import type { ContractDetail } from '../types/application';
@@ -114,6 +120,7 @@ export function ContractDetailsPage() {
                   {formatBudget((contract.amount_paise / 100).toFixed(2))}
                 </dd>
               </div>
+              <div><dt>In escrow</dt><dd>{formatPaise(contract.escrow_held_paise)}</dd></div>
               <div><dt>Deadline</dt><dd>{formatDate(contract.deadline)}</dd></div>
               {contract.duration_days ? (
                 <div><dt>Expected effort</dt><dd>{contract.duration_days} days</dd></div>
@@ -123,8 +130,9 @@ export function ContractDetailsPage() {
             </dl>
           </div>
           <p className="payments-note">
-            This contract records the agreed terms. Escrow, deliverables, and settlement actions
-            are not available yet; no money has moved.
+            The agreed amount moved from the poster&apos;s wallet into escrow when the contract
+            was awarded. Delivery and release to the worker arrive in a later release. Wallet
+            balances are simulated; no real money moves.
           </p>
         </aside>
       </div>

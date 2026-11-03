@@ -21,7 +21,7 @@ from app.models.application import Application, ApplicationStatus
 from app.models.gig import Gig, GigCategory, GigState
 from app.models.user import User, UserRole
 from app.schemas.auth import RegisterRequest
-from app.services import application_service, auth_service
+from app.services import application_service, auth_service, ledger_service
 
 
 @dataclass(frozen=True)
@@ -241,6 +241,20 @@ APPLICATIONS = (
 )
 
 
+# Simulated wallet top-up for the demo poster, enough to cover every demo award.
+DEMO_POSTER_FUNDS_PAISE = 50_000_00
+
+
+def _fund_poster(db: Session, poster: User) -> bool:
+    """Top up the demo poster once, on the first run only; reruns never add more."""
+    _, entry_count, _ = ledger_service.statement(db, poster, page_size=1)
+    if entry_count:
+        return False
+    ledger_service.deposit(db, poster, DEMO_POSTER_FUNDS_PAISE)
+    db.commit()
+    return True
+
+
 def _assert_local_development_database() -> None:
     parsed = urlsplit(settings.database_url)
     database_name = parsed.path.lstrip("/")
@@ -381,6 +395,7 @@ def seed() -> None:
     with SessionLocal() as db:
         users, users_created = _get_demo_accounts(db)
         gigs, gigs_created = _get_or_create_gigs(db, users["poster"])
+        poster_funded = _fund_poster(db, users["poster"])
         applications_created, statuses_changed = _seed_applications(
             db, users["poster"], users, gigs
         )
@@ -391,6 +406,11 @@ def seed() -> None:
         f"{applications_created} applications added; "
         f"{statuses_changed} application decisions applied."
     )
+    if poster_funded:
+        print(
+            f"Demo poster wallet topped up with Rs {DEMO_POSTER_FUNDS_PAISE // 100} "
+            "(simulated; no real money)."
+        )
     print("Demo login emails:")
     for account in ACCOUNTS:
         print(f"  {account.email}")

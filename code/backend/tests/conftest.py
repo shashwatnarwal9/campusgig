@@ -6,6 +6,7 @@ Points the app at a dedicated test database, applies the real Alembic migrations
 
 import os
 import shutil
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -63,7 +64,20 @@ from app.core.config import settings  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 
-TABLES = ("contract_status_history", "contracts", "applications", "sessions", "gigs", "users")
+TABLES = (
+    "idempotency_keys",
+    "ledger_entries",
+    "ledger_transactions",
+    "accounts",
+    "contract_status_history",
+    "contracts",
+    "applications",
+    "sessions",
+    "gigs",
+    "users",
+)
+# Append-only tables whose triggers refuse TRUNCATE outside the test harness.
+IMMUTABLE_TABLES = ("contract_status_history", "ledger_transactions", "ledger_entries")
 
 
 def _ensure_database_exists(url: str) -> None:
@@ -96,9 +110,11 @@ def _database() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def _clean_tables() -> Iterator[None]:
     with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE contract_status_history DISABLE TRIGGER USER"))
+        for table in IMMUTABLE_TABLES:
+            conn.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER USER"))
         conn.execute(text(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE"))
-        conn.execute(text("ALTER TABLE contract_status_history ENABLE TRIGGER USER"))
+        for table in IMMUTABLE_TABLES:
+            conn.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER USER"))
     shutil.rmtree(settings.media_root, ignore_errors=True)
     yield
 
@@ -155,3 +171,19 @@ def logged_in(client: TestClient, register_user):
         return payload
 
     return _logged_in
+
+
+@pytest.fixture
+def fund(client: TestClient):
+    """Top up the logged-in student's wallet so they can award a gig."""
+
+    def _fund(amount_paise: int = 10_000_00) -> dict:
+        response = client.post(
+            "/api/v1/wallet/deposits",
+            json={"amount_paise": amount_paise},
+            headers={"Idempotency-Key": f"test-fund-{uuid.uuid4()}"},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _fund

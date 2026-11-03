@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, Header, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -26,6 +26,11 @@ def get_current_user(request: Request, db: DbSession) -> User:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+# Client-chosen key that makes a money-moving request safe to retry (FR-7.5).
+_IDEMPOTENCY_HEADER = Header(alias="Idempotency-Key", min_length=1, max_length=255)
+IdempotencyKey = Annotated[str | None, _IDEMPOTENCY_HEADER]
+RequiredIdempotencyKey = Annotated[str, _IDEMPOTENCY_HEADER]
 
 
 def set_session_cookie(response: Response, token: str) -> None:

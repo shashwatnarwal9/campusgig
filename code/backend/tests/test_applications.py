@@ -304,8 +304,9 @@ def test_earnings_count_completed_work_only(client, logged_in, db):
 # --- poster-side status changes -------------------------------------------
 
 
-def test_poster_sees_applicants_and_can_accept(client, logged_in, db):
+def test_poster_sees_applicants_and_can_accept(client, logged_in, fund, db):
     logged_in()
+    fund()
     gig_id = client.post(GIGS, json=gig_payload()).json()["id"]
 
     applicant = make_other_student(db)
@@ -323,8 +324,9 @@ def test_poster_sees_applicants_and_can_accept(client, logged_in, db):
     assert response.json()["status"] == "ACCEPTED"
 
 
-def test_accepting_closes_the_gig_and_rejects_the_rest(client, logged_in, db):
+def test_accepting_closes_the_gig_and_rejects_the_rest(client, logged_in, fund, db):
     logged_in()
+    fund()
     gig_id = client.post(GIGS, json=gig_payload()).json()["id"]
 
     first = make_other_student(db)
@@ -348,8 +350,9 @@ def test_accepting_closes_the_gig_and_rejects_the_rest(client, logged_in, db):
     assert client.get(GIGS).json()["total"] == 0
 
 
-def test_concurrent_acceptance_has_only_one_winner(client, logged_in, db, monkeypatch):
+def test_concurrent_acceptance_has_only_one_winner(client, logged_in, fund, db, monkeypatch):
     logged_in()
+    fund()
     poster = db.scalar(select(User))
     gig_id = client.post(GIGS, json=gig_payload()).json()["id"]
 
@@ -418,8 +421,9 @@ def test_only_the_poster_can_list_applicants(client, logged_in, db):
     assert error_code(response) == "not_gig_owner"
 
 
-def test_invalid_status_transitions_are_refused(client, logged_in, db):
+def test_invalid_status_transitions_are_refused(client, logged_in, fund, db):
     logged_in()
+    fund()
     gig_id = client.post(GIGS, json=gig_payload()).json()["id"]
     applicant = make_other_student(db)
     db.add(Application(gig_id=gig_id, applicant_id=applicant.id))

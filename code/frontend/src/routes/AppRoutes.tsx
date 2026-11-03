@@ -11,6 +11,7 @@ import { MyGigsPage } from '../pages/MyGigsPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { SignupPage } from '../pages/SignupPage';
+import { WalletPage } from '../pages/WalletPage';
 import { GuestRoute } from './GuestRoute';
 import { ProtectedRoute } from './ProtectedRoute';
 
@@ -34,6 +35,7 @@ export function AppRoutes() {
           <Route path="/applied" element={<AppliedGigsPage />} />
           <Route path="/contracts" element={<ContractsPage />} />
           <Route path="/contracts/:contractId" element={<ContractDetailsPage />} />
+          <Route path="/wallet" element={<WalletPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Route>

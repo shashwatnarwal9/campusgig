@@ -27,6 +27,7 @@ from app.core.security import (
 from app.models.user import User
 from app.repositories import session_repo, user_repo
 from app.schemas.auth import LoginRequest, RegisterRequest
+from app.services import ledger_service
 
 
 def _now() -> datetime:
@@ -66,6 +67,7 @@ def register(db: Session, data: RegisterRequest) -> User:
             dept=data.dept,
             batch=data.batch,
         )
+        ledger_service.open_accounts(db, user)
         db.commit()
     except IntegrityError as exc:  # concurrent signup lost the race
         db.rollback()

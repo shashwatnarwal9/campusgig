@@ -28,6 +28,7 @@ const detail = {
   confirmation_deadline: null,
   revisions_used: 0,
   updated_at: '2026-10-20T00:00:00Z',
+  escrow_held_paise: 123456,
   history: [
     {
       previous_status: 'OPEN',
@@ -92,7 +93,8 @@ describe('contracts UI', () => {
     expect(screen.getByText('Frozen gig terms')).toBeInTheDocument();
     expect(screen.getByText(/₹1,235/)).toBeInTheDocument();
     expect(screen.getByText(/OPEN → ACCEPTED/)).toBeInTheDocument();
-    expect(screen.getByText(/no money has moved/i)).toBeInTheDocument();
+    expect(screen.getByText('₹1,234.56')).toBeInTheDocument();
+    expect(screen.getByText(/moved from the poster's wallet into escrow/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /confirm|deliver|revision|release/i })).toBeNull();
   });
 

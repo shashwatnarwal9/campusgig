@@ -117,6 +117,24 @@ class ContractAlreadyExists(DomainError):
     message = "A contract already exists for this gig award."
 
 
+class InsufficientFunds(DomainError):
+    status_code = 409
+    code = "insufficient_funds"
+    message = "Your available balance does not cover this amount. Add funds in your wallet first."
+
+
+class EscrowConflict(DomainError):
+    status_code = 409
+    code = "escrow_conflict"
+    message = "The escrow for this contract is not in a state that allows that."
+
+
+class IdempotencyKeyReused(DomainError):
+    status_code = 422
+    code = "idempotency_key_reused"
+    message = "This Idempotency-Key was already used for a different request."
+
+
 class GigNotFound(DomainError):
     status_code = 404
     code = "gig_not_found"

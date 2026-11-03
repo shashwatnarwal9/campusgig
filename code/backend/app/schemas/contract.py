@@ -40,3 +40,5 @@ class ContractDetail(ContractSummary):
     revisions_used: int
     updated_at: datetime
     history: list[ContractHistoryItem]
+    # What is still in escrow for this contract, from the ledger.
+    escrow_held_paise: int = 0

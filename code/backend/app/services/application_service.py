@@ -101,6 +101,20 @@ def list_for_my_gig(db: Session, gig_id: uuid.UUID, owner: User) -> list[Applica
 def set_status(
     db: Session, application_id: uuid.UUID, owner: User, new_status: ApplicationStatus
 ) -> Application:
+    try:
+        application = decide(db, application_id, owner, new_status)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return application
+
+
+def decide(
+    db: Session, application_id: uuid.UUID, owner: User, new_status: ApplicationStatus
+) -> Application:
+    """Apply the poster's decision without committing, so the caller can commit
+    it together with an idempotency record. On error the caller must roll back."""
     application = application_repo.get(db, application_id)
     if application is None:
         raise ApplicationNotFound()
@@ -124,20 +138,16 @@ def set_status(
         application.status = new_status
 
         if new_status is ApplicationStatus.ACCEPTED:
-            # Contract terms and status history share this transaction with the
-            # winner, gig closure, and rejection of every competing applicant.
+            # Contract terms, status history and the escrow hold share this
+            # transaction with the winner, gig closure, and rejection of every
+            # competing applicant.
             contract_service.create_for_award(db, application.gig, application, owner)
             application.gig.state = GigState.CLOSED
             application_repo.reject_other_pending(db, application.gig_id, application.id)
-
-        db.commit()
+        db.flush()
     except IntegrityError as exc:
-        db.rollback()
         constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
         if constraint in {"uq_contracts_gig_id", "uq_contracts_application_id"}:
             raise ContractAlreadyExists() from exc
-        raise
-    except Exception:
-        db.rollback()
         raise
     return application

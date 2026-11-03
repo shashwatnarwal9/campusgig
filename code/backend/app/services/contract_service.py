@@ -1,8 +1,9 @@
 """Contract creation and participant read operations.
 
-Milestone 4 creates the awarded contract and audit event. Later lifecycle
-triggers that require deliverables, disputes, escrow, or ledger settlement are
-left for their dependent milestones and are not exposed as status-only actions.
+The award creates the contract, its first audit event and the escrow hold in one
+transaction (Milestones 4 and 5). Later lifecycle triggers that require
+deliverables or disputes are left for their dependent milestones and are not
+exposed as status-only actions.
 """
 
 import uuid
@@ -15,6 +16,7 @@ from app.models.contract import Contract, ContractStatus
 from app.models.gig import Gig, GigState
 from app.models.user import User
 from app.repositories import contract_repo
+from app.services import escrow_service
 from app.services.gig_service import MAX_PAGE_SIZE
 
 
@@ -65,6 +67,9 @@ def create_for_award(db: Session, gig: Gig, application: Application, poster: Us
         new_status=locked.status,
         actor_id=poster.id,
     )
+    # Transition 1's ledger effect, under the same contract lock: the poster's
+    # funds move into escrow, or the whole award rolls back.
+    escrow_service.hold(db, locked, poster)
     return locked
 
 

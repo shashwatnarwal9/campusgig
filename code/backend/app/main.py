@@ -47,7 +47,10 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="CampusGig API",
         version="0.1.0",
-        description="University-only gig marketplace. Milestone 1: auth + gig browsing.",
+        description=(
+            "University-only gig marketplace: auth, gigs, applications, contracts, "
+            "and escrow on a double-entry ledger (Milestones 1-5)."
+        ),
     )
 
     app.add_middleware(
@@ -55,7 +58,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,  # explicit list; never "*" with credentials
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Idempotency-Key"],
         expose_headers=["Content-Disposition"],
     )
 

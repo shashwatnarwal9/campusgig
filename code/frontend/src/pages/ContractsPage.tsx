@@ -50,8 +50,8 @@ export function ContractsPage() {
       </header>
 
       <p className="payments-note">
-        Contract terms are recorded at the agreed gig amount. Escrow and payments are not part of
-        this milestone, so no money has moved.
+        Awarding a contract holds the agreed amount in escrow from the poster&apos;s wallet. Wallet
+        balances are simulated; no real money moves.
       </p>
 
       {error ? <Alert tone="error">{error}</Alert> : null}

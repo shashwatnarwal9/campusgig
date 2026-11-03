@@ -3,7 +3,7 @@
 A university-only gig marketplace for Thapar Institute. Only verified
 `@thapar.edu` accounts can register and use the platform.
 
-**Status: Milestones 1–4 implemented.**
+**Status: Milestones 1–5 implemented.**
 See [PROJECT_PLAN.md](docs/PROJECT_PLAN.md) for milestones and
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
@@ -14,12 +14,15 @@ authenticated session in an HttpOnly cookie. Signup creates the account and send
 the student straight to the login page; there is no email verification step, so
 the backend `@thapar.edu` domain check is the access control.
 
-Behind the login there are three pages, reachable from the top navbar:
+Behind the login there are six pages, reachable from the sidebar:
 
 | Page | What it does |
 |---|---|
 | **Gigs** (`/gigs`) | Browse open gigs with search, category, budget and deadline filters, sorting and pagination. A floating **+** button posts a gig: title, scope, category, pay, expected duration and deadline. |
+| **My Gigs** (`/my-gigs`) | Gigs you posted, in any state, with pagination. |
 | **Applied** (`/applied`) | Every gig you applied for, filterable by status, with report cards for earned value, work in progress, total applications and replies pending. |
+| **Contracts** (`/contracts`) | Contracts where you are the poster or the worker: frozen terms, status history and the amount held in escrow. |
+| **Wallet** (`/wallet`) | Available and escrowed balances, a ledger statement, and simulated top-ups. |
 | **Profile** (`/profile`) | Profile picture, resume (PDF), a short description, and the read-only details captured at signup. |
 
 A gig's detail page lets you apply with a message. If the gig is yours, you see
@@ -27,15 +30,26 @@ the applicants instead and can accept, decline or mark the work complete;
 accepting closes the gig and declines the others.
 
 Milestone 4 adds contracts for accepted applications, with contract details and
-guarded status transitions. Payment, escrow, and ledger functionality remain
-future work.
+guarded status transitions.
 
-**Earnings are not payments.** The "earned" figure is the budget of gigs a poster
-marked complete. There is no escrow, ledger or payment gateway in this release and
-no money moves; the UI says so on the Applied page.
+Milestone 5 adds escrow on a double-entry ledger. Every student has an available
+and a held account; a **Wallet** page (`/wallet`) shows both balances and a
+statement, and lets a student add funds. Accepting an applicant moves the gig's
+budget from the poster's available account into their held account in the same
+transaction as the award, and is refused with `insufficient_funds` if the
+balance does not cover it. Money-moving requests take an `Idempotency-Key`
+header, so a retried request replays the first answer instead of moving funds
+twice.
 
-Not included yet: bidding and counter-offers, escrow, ledger, deliverable
-uploads, disputes, ratings, reputation, admin tooling, and payments.
+**No real money moves.** There is no payment gateway: "Add funds" is a simulated
+top-up from the platform account, and the ledger records value only. The
+"earned" figure on the Applied page is still the budget of gigs a poster marked
+complete, not a payout. Releasing escrow to the worker arrives with deliveries in
+Milestone 6; the release, refund and split ledger operations already exist in
+`escrow_service` but are not exposed through the API yet.
+
+Not included yet: bidding and counter-offers, deliverable uploads, escrow
+release, disputes, ratings, reputation, admin tooling, and real payments.
 
 ## Stack
 
@@ -105,6 +119,9 @@ Demo login emails:
 - `demo.applicant2@thapar.edu`
 - `demo.applicant3@thapar.edu`
 
+On its first run the seeder also tops up the demo poster's wallet with a
+simulated Rs 50,000 so the scripted awards can move funds into escrow.
+
 Use the password chosen at the first seed run. If it is lost, use an existing
 account password or update the password through a secure administrative
 process; rerunning the seeder intentionally will not reset it.
@@ -129,6 +146,11 @@ cd code/backend
 cd code/frontend
 npm run typecheck && npm run lint && npm test && npm run build
 ```
+
+On Windows machines where Smart App Control blocks unsigned Python extension
+DLLs (SQLAlchemy, pydantic-core, psycopg), run the backend suite inside a
+container against the same database instead, using
+`host.docker.internal:5434` in `DATABASE_URL`.
 
 `tests/conftest.py` creates the `<db>_test` database if missing and applies the
 real Alembic migrations, so schema drift is caught by the suite.

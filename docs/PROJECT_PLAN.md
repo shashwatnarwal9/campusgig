@@ -11,14 +11,41 @@ verified `@thapar.edu` accounts.
 | 2 | Gig management | Gig posting, poster ownership rules, categories, profile files (avatar + resume) | **Done** (edit/delete and object storage still pending) |
 | 3 | Applications | Apply to a gig, poster accept/decline/complete, applied-gigs report | **Done** as applications; priced bids and withdrawal still pending |
 | 4 | Contracts | Awarded contract snapshots, participant access, status history and guarded transitions | **Done** |
-| 5 | Escrow + Ledger | Double-entry ledger, escrow hold/release, balances, idempotency | Not started |
+| 5 | Escrow + Ledger | Double-entry ledger, escrow hold/release, balances, idempotency | **Done** (hold on award, simulated top-ups; release/refund/split exist as services, wired to the API in M6) |
 | 6 | Delivery + Disputes | Deliverable upload, acceptance, dispute raise/resolve, Scheduler timeouts | Not started |
 | 7 | Ratings + Reputation | Post-contract ratings, reputation aggregation | Not started |
 | 8 | Admin + Reconciliation | Admin dispute resolution, ledger reconciliation reports, audit log | Not started |
 
-Milestones 5–8 remain future work. Contract records and their initial award
-transition are implemented; escrow, ledger, delivery, disputes, ratings and
-admin reconciliation are not represented as completed functionality.
+Milestones 6–8 remain future work. Contracts, their award transition and the
+escrow hold it writes are implemented. Delivery, escrow release, disputes,
+ratings and admin reconciliation are not represented as completed functionality.
+
+## Milestone 5 scope
+
+Implemented (SRS F7, FR-7.1 to FR-7.7):
+
+1. `accounts`: one AVAILABLE and one HELD account per student, opened at
+   registration (and backfilled by migration `0005`), plus one PLATFORM account
+2. `ledger_transactions` / `ledger_entries`: integer paise, append-only (UPDATE,
+   DELETE and TRUNCATE rejected by triggers), sum-to-zero with at least two
+   entries verified by deferred constraint triggers at commit
+3. Balances are always the sum of entries; no balance column exists. A deferred
+   trigger also refuses any student account ending a transaction below zero
+4. Escrow hold written by the award, under the contract and account row locks,
+   in the same transaction; one hold and one settlement per contract enforced by
+   partial unique indexes
+5. `idempotency_keys`: per-user keys on `POST /wallet/deposits` (required) and
+   `PATCH /applications/{id}` (optional), claimed before the operation so a
+   concurrent duplicate blocks and then replays
+6. Wallet API and page: balances, statement, simulated top-up
+
+Decisions taken for this milestone:
+
+- Funding is a simulated top-up from the platform account; there is no gateway.
+- Release, refund and split (transitions 5, 6, 9, 10, 11) are implemented and
+  tested in `escrow_service` but not exposed: they need the DELIVERED and
+  DISPUTED states that Milestone 6 introduces.
+- The existing poster "mark complete" action still moves no money.
 
 ## Milestone 1 scope
 

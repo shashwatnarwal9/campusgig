@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.common import Page
 from app.schemas.contract import ContractDetail, ContractSummary
-from app.services import contract_service
+from app.services import contract_service, escrow_service
 from app.services.gig_service import MAX_PAGE_SIZE
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
@@ -34,4 +34,6 @@ def my_contracts(
 @router.get("/{contract_id}", response_model=ContractDetail)
 def get_contract(contract_id: uuid.UUID, db: DbSession, current_user: CurrentUser):
     contract = contract_service.get_for_user(db, contract_id, current_user)
-    return ContractDetail.model_validate(contract)
+    detail = ContractDetail.model_validate(contract)
+    detail.escrow_held_paise = escrow_service.held_amount(db, contract)
+    return detail

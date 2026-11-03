@@ -2135,3 +2135,50 @@ select.field__input {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ======================================================================== */
+/*  WALLET                                                                  */
+/* ======================================================================== */
+
+.wallet-topup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  max-width: 480px;
+}
+
+.wallet-topup .field {
+  flex: 1 1 200px;
+}
+
+.ledger-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+}
+
+.ledger-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.ledger-row__amount {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-row__amount--in {
+  color: var(--success);
+}
+
+.ledger-row__amount--out {
+  color: var(--ink-soft);
+}

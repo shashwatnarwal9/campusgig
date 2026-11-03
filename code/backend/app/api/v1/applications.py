@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, IdempotencyKey
 from app.models.application import ApplicationStatus
 from app.schemas.application import (
     ApplicationStatusUpdate,
@@ -11,7 +11,7 @@ from app.schemas.application import (
     MyApplication,
     MyApplications,
 )
-from app.services import application_service
+from app.services import application_service, idempotency_service
 from app.services.gig_service import MAX_PAGE_SIZE
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -47,6 +47,25 @@ def update_status(
     payload: ApplicationStatusUpdate,
     db: DbSession,
     current_user: CurrentUser,
+    idempotency_key: IdempotencyKey = None,
 ):
-    """Poster-only. The applicant cannot promote their own application."""
-    return application_service.set_status(db, application_id, current_user, payload.status)
+    """Poster-only. The applicant cannot promote their own application.
+
+    Accepting moves the agreed amount into escrow, so a retry carrying the same
+    Idempotency-Key replays the first answer instead of deciding twice.
+    """
+
+    def operation() -> dict:
+        application = application_service.decide(
+            db, application_id, current_user, payload.status
+        )
+        return MyApplication.model_validate(application).model_dump(mode="json")
+
+    return idempotency_service.run(
+        db,
+        user=current_user,
+        key=idempotency_key,
+        endpoint=f"PATCH /applications/{application_id}",
+        payload=payload.model_dump(mode="json"),
+        operation=operation,
+    )

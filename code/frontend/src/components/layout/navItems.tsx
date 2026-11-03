@@ -59,6 +59,17 @@ export const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
+    to: '/wallet',
+    label: 'Wallet',
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}>
+        <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" />
+        <rect x="4" y="7.5" width="16" height="12" rx="2.5" />
+        <path d="M16 13.5h1.5" />
+      </svg>
+    ),
+  },
+  {
     to: '/profile',
     label: 'Profile',
     icon: (

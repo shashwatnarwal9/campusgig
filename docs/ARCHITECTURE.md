@@ -1,6 +1,7 @@
 # CampusGig — Architecture
 
-Scope of this document: Milestone 1 (authentication + read-only gig browsing).
+Scope of this document: Milestones 1 to 5 (authentication, gigs, applications,
+contracts, escrow and ledger). Section H covers the Milestone 5 ledger.
 Later milestones extend it; nothing here is designed to be thrown away.
 
 ## A. Proposed architecture
@@ -64,27 +65,35 @@ campusgig/
         session.py             # UserSession
         gig.py                 # Gig, GigCategory, GigState
         application.py         # Application, ApplicationStatus
+        contract.py            # Contract, ContractStatus, ContractStatusHistory
+        ledger.py              # Account, LedgerTransaction, LedgerEntry, IdempotencyKey
       schemas/
         auth.py  user.py  gig.py  application.py  profile.py  common.py
+        contract.py  wallet.py
       repositories/
         user_repo.py  session_repo.py  gig_repo.py  application_repo.py
+        contract_repo.py  ledger_repo.py  idempotency_repo.py
       services/
         auth_service.py  gig_service.py
         application_service.py  profile_service.py  storage_service.py
+        contract_service.py  ledger_service.py  escrow_service.py  idempotency_service.py
       api/
         deps.py                # DbSession, CurrentUser, cookie helpers
         v1/
           __init__.py          # APIRouter(prefix="/api/v1") aggregator
-          auth.py  gigs.py  applications.py  profile.py  health.py
+          auth.py  gigs.py  applications.py  contracts.py  wallet.py  profile.py  health.py
       seeds/
         seed_gigs.py           # dev data only, refuses to run in production
     alembic/versions/0001_initial_schema.py
                      0002_remove_email_verification.py
                      0003_applications_and_profile.py
+                     0004_contracts.py
+                     0005_escrow_ledger.py
     tests/
       conftest.py              # test DB, migrations, fixtures
       test_health_and_model.py  test_registration.py  test_auth_session.py
       test_gigs.py  test_applications.py  test_profile.py
+      test_contracts.py  test_ledger.py
     alembic.ini  pyproject.toml  .env.example
   code/frontend/
     src/
@@ -93,16 +102,21 @@ campusgig/
       context/authContext.ts  AuthProvider.tsx
               profileContext.ts  ProfileProvider.tsx
       services/apiClient.ts  authApi.ts  gigApi.ts  applicationApi.ts  profileApi.ts
+               contractApi.ts  walletApi.ts
       hooks/useAuth.ts  useGigs.ts  useProfile.ts
       lib/validation.ts  format.ts
       layouts/AppLayout.tsx  AuthLayout.tsx
       components/ui/{Button,TextField,SelectField,Alert,Spinner,EmptyState}.tsx
       components/gigs/{GigCard,SearchBar,FilterControls,Pagination,PostGigDialog}.tsx
       components/applications/{StatCard,StatusPill,ApplyPanel,ApplicantList}.tsx
-      pages/{Login,Signup,Gigs,GigDetails,AppliedGigs,Profile,NotFound}Page.tsx
-      types/auth.ts  gig.ts  application.ts  profile.ts
+      components/contracts/ContractStatusPill.tsx
+      components/layout/{Sidebar,navItems}.tsx
+      pages/{Login,Signup,Gigs,MyGigs,GigDetails,AppliedGigs,Contracts,ContractDetails,
+             Wallet,Profile,NotFound}Page.tsx
+      types/auth.ts  gig.ts  application.ts  profile.ts  wallet.ts
       styles/global.css
-      __tests__/validation.test.ts  auth.test.tsx
+      __tests__/validation.test.ts  auth.test.tsx  myLists.test.tsx
+                contracts.test.tsx  wallet.test.tsx
     index.html  vite.config.ts  tsconfig.json  eslint.config.js  .env.example
 ```
 
@@ -271,6 +285,11 @@ dependency; no per-route manual checks and no auth logic in route bodies.
 | PATCH | `/api/v1/profile` | session | update the bio |
 | POST | `/api/v1/profile/avatar` | session | upload a profile picture |
 | POST | `/api/v1/profile/resume` | session | upload a resume PDF |
+| GET | `/api/v1/contracts` | session | contracts where I am poster or worker |
+| GET | `/api/v1/contracts/{id}` | participant | contract terms, history, amount still in escrow |
+| GET | `/api/v1/wallet` | session | available and held balances, in paise |
+| GET | `/api/v1/wallet/entries` | session | my ledger entries, newest first, paginated |
+| POST | `/api/v1/wallet/deposits` | session + `Idempotency-Key` | simulated top-up |
 | GET | `/media/{path}` | none | uploaded files, served by random UUID name |
 
 `GET /api/v1/gigs` query params, all validated server-side by Pydantic:
@@ -354,7 +373,48 @@ the moment a second app instance exists, because the two would not share files.
 `storage_service` is the only module that touches the filesystem, so swapping in
 S3 or MinIO is a change to that file alone.
 
-## H. Development sequence
+## H. Escrow and ledger (Milestone 5)
+
+```
+award (PATCH /applications/{id} ACCEPTED, optional Idempotency-Key)
+  -> idempotency_service: replay stored answer, or claim the key (blocks a concurrent twin)
+  -> application_service.decide: lock gig, re-read application, check transition
+  -> contract_service.create_for_award: insert contract, lock it, OPEN -> ACCEPTED
+  -> escrow_service.hold: lock poster AVAILABLE account, check balance,
+     ledger_service.post(available -amount, held +amount)
+  -> store response on the key; COMMIT  (deferred triggers verify sum = 0, no overdraft)
+```
+
+| Table | Notes |
+|---|---|
+| `accounts` | `owner_id` (null only for the single PLATFORM row), `kind` AVAILABLE / HELD / PLATFORM, unique `(owner_id, kind)` |
+| `ledger_transactions` | `reason` (DEPOSIT, ESCROW_HOLD, ESCROW_RELEASE, ESCROW_REFUND, ESCROW_SPLIT), `contract_id` (required for every reason except DEPOSIT), `actor_id`. Partial unique indexes: one hold per contract, one settlement per contract |
+| `ledger_entries` | `transaction_id`, `account_id`, `amount_paise` bigint, non-zero; negative = debit |
+| `idempotency_keys` | unique `(user_id, key)`, `endpoint`, SHA-256 of endpoint + body, stored JSON response |
+
+Rules and where they live:
+
+- **Sum to zero, at least two entries**: `ledger_service.post` checks first;
+  deferred constraint triggers on both ledger tables check again at commit.
+- **Append-only**: row triggers reject UPDATE/DELETE and statement triggers
+  reject TRUNCATE on both ledger tables. A correction is a compensating
+  transaction. (The SRS says to revoke privileges from the application role;
+  the app connects as the table owner, so triggers are used instead.)
+- **No stored balances**: a balance is `SUM(amount_paise)` over an account.
+- **No overdraft**: the hold locks the poster's AVAILABLE row (`FOR UPDATE`)
+  before reading the balance, which serialises concurrent awards by the same
+  poster; a deferred trigger refuses any non-platform account below zero.
+- **Idempotency**: the key row is inserted before the operation runs and is
+  committed with it. A failed operation rolls the claim back, so the same key
+  can be retried. The same key with a different body returns
+  `422 idempotency_key_reused`.
+
+Settlement (`escrow_service.release / refund / split`) clears the whole hold in
+one balanced transaction: two entries for release or refund, three for a split.
+The caller must hold the contract row lock and validate the Figure 3.1
+transition; Milestone 6 adds those callers.
+
+## I. Development sequence
 
 See the table in [PROJECT_PLAN.md](PROJECT_PLAN.md). Order: foundation ->
 signup -> login/session -> frontend auth -> end-to-end integration ->

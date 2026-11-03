@@ -59,8 +59,9 @@ def make_application(db, gig_id, applicant: User) -> Application:
     return application
 
 
-def test_award_creates_frozen_contract_history_and_rejects_pending(client, logged_in, db):
+def test_award_creates_frozen_contract_history_and_rejects_pending(client, logged_in, fund, db):
     poster_data = logged_in()
+    fund()
     poster = db.scalar(select(User).where(User.email == poster_data["email"]))
     gig_data = make_gig(client)
     gig = db.get(Gig, uuid.UUID(gig_data["id"]))
@@ -130,8 +131,9 @@ def test_contract_creation_failure_rolls_back_the_award(client, logged_in, db, m
     assert db.scalar(select(func.count()).select_from(ContractStatusHistory)) == 0
 
 
-def test_contract_access_is_limited_to_poster_and_selected_worker(client, logged_in, db):
+def test_contract_access_is_limited_to_poster_and_selected_worker(client, logged_in, fund, db):
     logged_in()
+    fund()
     gig_data = make_gig(client)
     worker = make_student(db, "worker@thapar.edu", "102100801")
     application = make_application(db, gig_data["id"], worker)
@@ -175,8 +177,9 @@ def test_contract_access_is_limited_to_poster_and_selected_worker(client, logged
     assert client.get(f"{CONTRACTS}/{contract.id}").status_code == 404
 
 
-def test_contract_history_rejects_updates_and_deletes(client, logged_in, db):
+def test_contract_history_rejects_updates_and_deletes(client, logged_in, fund, db):
     logged_in()
+    fund()
     gig_data = make_gig(client)
     worker = make_student(db, "worker@thapar.edu", "102100801")
     application = make_application(db, gig_data["id"], worker)

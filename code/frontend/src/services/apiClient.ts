@@ -42,6 +42,13 @@ interface RequestOptions {
   formData?: FormData;
   query?: Record<string, QueryValue>;
   signal?: AbortSignal;
+  /** Sent as the Idempotency-Key header on requests that move money. */
+  idempotencyKey?: string;
+}
+
+/** A fresh key for one user action; reuse it only when retrying that same action. */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -55,15 +62,19 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, formData, query, signal } = options;
+  const { method = 'GET', body, formData, query, signal, idempotencyKey } = options;
+
+  const headers: Record<string, string> = {};
+  // Never set Content-Type for FormData: fetch must add the multipart boundary.
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
   let response: Response;
   try {
     response = await fetch(buildUrl(path, query), {
       method,
       credentials: 'include',
-      // Never set Content-Type for FormData: fetch must add the multipart boundary.
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: Object.keys(headers).length ? headers : undefined,
       body: formData ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     });

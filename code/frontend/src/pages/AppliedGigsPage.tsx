@@ -106,8 +106,9 @@ export function AppliedGigsPage() {
       ) : null}
 
       <p className="payments-note">
-        Earnings show the budget of gigs marked complete by the poster. Payments and escrow are
-        not part of this release, so no money has actually moved.
+        Earnings show the budget of gigs marked complete by the poster. The poster&apos;s funds sit
+        in escrow until release to workers arrives in a later release, so nothing has been paid
+        out yet.
       </p>
 
       <div className="section-head">

@@ -82,4 +82,6 @@ export interface ContractDetail extends ContractSummary {
   revisions_used: number;
   updated_at: string;
   history: ContractHistoryItem[];
+  /** Still held in escrow for this contract, read from the ledger. */
+  escrow_held_paise: number;
 }

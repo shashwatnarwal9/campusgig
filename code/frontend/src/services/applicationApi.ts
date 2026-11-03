@@ -1,4 +1,4 @@
-import { request } from './apiClient';
+import { newIdempotencyKey, request } from './apiClient';
 import type { ApplicationStatus, GigApplicant, MyApplication, MyApplications } from '../types/application';
 
 interface MyApplicationsQuery {
@@ -11,10 +11,16 @@ export const applicationApi = {
   mine: (query: MyApplicationsQuery, signal?: AbortSignal) =>
     request<MyApplications>('/api/v1/applications/me', { query: { ...query }, signal }),
 
-  setStatus: (applicationId: string, status: ApplicationStatus) =>
+  /** Accepting moves the gig budget into escrow, so every decision carries a key. */
+  setStatus: (
+    applicationId: string,
+    status: ApplicationStatus,
+    idempotencyKey: string = newIdempotencyKey(),
+  ) =>
     request<MyApplication>(`/api/v1/applications/${applicationId}`, {
       method: 'PATCH',
       body: { status },
+      idempotencyKey,
     }),
 
   forGig: (gigId: string, signal?: AbortSignal) =>

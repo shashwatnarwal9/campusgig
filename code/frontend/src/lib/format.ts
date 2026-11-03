@@ -4,7 +4,13 @@ const currency = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 0,
 });
 
-const fullDate = new Intl.DateTimeFormat('en-IN', {
+const exactCurrency = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  minimumFractionDigits: 2,
+});
+
+const fullDate =new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
@@ -13,6 +19,23 @@ const fullDate = new Intl.DateTimeFormat('en-IN', {
 export function formatBudget(value: string): string {
   const amount = Number(value);
   return Number.isNaN(amount) ? value : currency.format(amount);
+}
+
+/** Ledger amounts are whole paise; show them to the paisa. */
+export function formatPaise(paise: number): string {
+  return exactCurrency.format(paise / 100);
+}
+
+/**
+ * Parse a rupee amount typed by a person ("1500", "1,500.5") into whole paise
+ * without floating point. Returns null for anything that is not a positive
+ * amount with at most two decimal places.
+ */
+export function rupeesToPaise(input: string): number | null {
+  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(input.trim().replace(/,/g, ''));
+  if (!match) return null;
+  const paise = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return paise > 0 ? paise : null;
 }
 
 export function formatDate(iso: string): string {
