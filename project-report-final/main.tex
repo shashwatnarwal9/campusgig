@@ -1,0 +1,921 @@
+\documentclass{tietreport}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[date=year,%
+backend=biber,%
+style=alphabetic,%
+maxnames=5,%
+minnames=3,%
+maxalphanames=4,%
+minalphanames=3,%
+backref=true,%
+doi=false,%
+isbn=false,%
+url=false,%
+eprint=false]{biblatex}
+\addbibresource{references.bib}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\setlength{\emergencystretch}{2.5em}
+\newcommand{\Rs}{Rs~}
+
+\TitlePageHeader{%
+  UCS503P - Software Engineering Project%
+}
+
+\ProjectTitle{%
+  CampusGig%
+}
+
+\ProjectSubTitle{%
+  A University-Restricted Gig Marketplace for Thapar Institute of
+  Engineering and Technology%
+}
+
+\author{%
+  \texttt{1024240045} Shashwat Narwal \\
+  \texttt{1024240051} Mohd Arham \\
+  \texttt{1024240060} Krish Gakhar \\
+  \texttt{1024240067} Ineshvir Singh%
+}
+
+\TitlePageSubText{%
+  Group: \texttt{2} BE Third Year, AIML%
+}
+
+\AdvisorName{%
+  Dr. Anushka%
+}
+
+\TitlePageFooterText{{%
+    \large Final Evaluation \\[0.2cm]
+    \bfseries Computer Science and Engineering
+    Department%
+  } \\[0.15cm]
+  Thapar Institute of Engineering and
+  Technology, Patiala \\[0.15cm]
+  November 2026%
+}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+% =====================================================================
+\chapter{Introduction}
+% =====================================================================
+
+\section{Background and Context}
+
+Students on a residential campus already trade small pieces of work
+between themselves. Someone needs a poster designed before a society
+deadline, someone else wants a lab report proofread, a club needs a
+photographer for one evening, a fresher wants two hours of tutoring
+before a quiz. This happens through WhatsApp groups, Instagram stories
+and word of mouth. That works, but only for people who already know the
+right group, and it leaves no record of who agreed to what, or of
+whether anyone was paid.
+
+CampusGig gives this activity a proper home. It is a gig marketplace
+whose membership is restricted to one institution: only an account
+registered with an \code{@thapar.edu} address can sign in. A student
+posts a piece of work with a budget and a deadline; other students
+browse the open postings and apply, optionally naming their own price;
+the poster picks one. From that point the agreement is a contract with
+an enforced lifecycle, the agreed amount sits in escrow on a
+double-entry ledger, the worker submits evidence of the work, and the
+money is released, refunded or split, by the poster, by a timeout, or by
+an administrator's ruling. Afterwards each side rates the other.
+
+The mid-semester report~\cite{campusgig2026mst} described the first
+three of eight milestones as built and the remaining five as designed in
+UML. This report records the finished system. All eight milestones of
+the project plan are implemented, the requirements left pending inside
+Milestones~2 and~3 have been completed, and the application runs in
+production at \code{https://campusgig-jade.vercel.app} on Vercel with a
+Neon PostgreSQL database. The requirements are those of the project's
+software requirements specification~\cite{campusgig2026srs}, which is
+cited by requirement identifier (FR, NFR) throughout.
+
+\subsection{Problem Statement}
+
+Informal campus gig exchange has four concrete problems, and CampusGig
+is scoped around them.
+
+\textbf{There is no shared place to look.} A student looking for work
+has to be in the right group chat at the right time, and a student
+needing work done has to broadcast into several groups and hope.
+
+\textbf{Anyone can join a group chat.} A WhatsApp group has no
+membership test, so there is no cheap way to confirm that the person
+offering to do the work is actually enrolled.
+
+\textbf{Nothing is recorded.} Once a message scrolls away, the agreed
+scope, price and deadline are gone. There is no record to check in a
+disagreement and no history from which a third student could judge
+whether someone is reliable.
+
+\textbf{Payment is unprotected.} Money changes hands by UPI on trust.
+The person who pays first can be left with nothing; the person who works
+first can be left unpaid.
+
+At mid-semester the system addressed the first three problems. The
+finished system addresses all four: the fourth through escrow held on a
+double-entry ledger, released only by confirmation, a timeout, or a
+ruling, and the third more fully through contracts, evidence hashes,
+ratings and an audit log. Payments remain simulated by design: the
+specification places any real gateway out of scope, and the interface
+states plainly that no real money moves.
+
+\section{Project Objectives}
+
+The mid-semester objectives were scoped to the first three milestones.
+The final objectives cover the whole plan; each is checkable, and
+Table~\ref{tab:objectives} in Chapter~\ref{ch:results} records its
+status with evidence.
+
+\begin{enumerate}
+\item \textbf{Objective 1: Institutional access only.} Registration
+  accepts an address if and only if its domain is exactly
+  \code{thapar.edu}, enforced in the backend, rejecting near-miss
+  domains.
+\item \textbf{Objective 2: Revocable sessions.} Server-side sessions in
+  an HttpOnly cookie that logout genuinely invalidates.
+\item \textbf{Objective 3: A complete gig board.} Posting, browsing with
+  search, filters, sorting and paging, and editing or withdrawing a gig
+  until it is awarded (FR-3.7).
+\item \textbf{Objective 4: Applications with negotiation.} Applying with
+  an optional priced bid, poster counter-offers, applicant withdrawal,
+  and an award that closes the gig and declines the rest (FR-4.4 to
+  FR-4.9).
+\item \textbf{Objective 5: Contracts and escrow.} The contract state
+  machine of the SRS with guarded transitions, and escrow on an
+  append-only double-entry ledger with idempotent money-moving requests
+  (F6, F7).
+\item \textbf{Objective 6: Delivery and disputes.} Deliverables through
+  short-lived signed addresses with recorded content hashes, revisions,
+  disputes, administrator rulings and a timeout sweeper (FR-8.1 to
+  FR-8.5).
+\item \textbf{Objective 7: Ratings and reputation.} One rating per party
+  per settled contract and a reputation recomputable from settled
+  contracts (FR-8.6, FR-8.7).
+\item \textbf{Objective 8: Administration.} Takedowns, a ledger
+  reconciliation report, administrator roles assigned only by
+  administrators, and an audit log nobody can edit (FR-8.8, FR-2.8,
+  NFR-20).
+\item \textbf{Objective 9: Production deployment.} A public deployment
+  whose data, including uploaded files, persists across restarts and
+  redeployments.
+\item \textbf{Objective 10: Verification.} Every rule tested against
+  real PostgreSQL with the real migrations, the main journeys driven
+  through a real browser, and NFR-5 and NFR-6 measured rather than
+  assumed (SRS acceptance criterion~7).
+\end{enumerate}
+
+% =====================================================================
+\chapter{Methodology and Design}
+% =====================================================================
+
+\section{System Architecture}
+
+CampusGig is a React single-page application, a FastAPI service and a
+PostgreSQL database. The browser never talks to the database and never
+holds a credential: the session travels in an HttpOnly cookie that page
+scripts cannot read~\cite{owasp2023session}. In production both halves
+are served from one origin, so that cookie is first-party.
+
+Inside the backend, code is organised into four layers with
+dependencies pointing one way~\cite{fowler2002peaa}. Routers in
+\code{api/} deal only with HTTP. Services in \code{services/} hold the
+business rules and import nothing from the web framework, so a rule such
+as ``only the poster may accept an applicant'' is tested without
+constructing a request. Repositories in \code{repositories/} contain
+every query. Models in \code{models/} are the only place a table is
+declared. A service never raises an HTTP exception; it raises a domain
+error that one handler maps to a status code and the single error shape
+\code{\{detail: \{code, message\}\}}. This structure, already in place at
+mid-semester, is why five further milestones could be added without
+restructuring: each one added services and repositories beside the old
+ones and extended, rather than replaced, the code it touched.
+
+\begin{figure}[h]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+      node distance=8mm and 10mm,
+      box/.style={draw, rounded corners, align=center, minimum height=10mm,
+        font=\small, inner sep=4pt},
+      arr/.style={-{Stealth[length=2.2mm]}, thick}]
+    \node[box] (browser) {Browser\\React SPA};
+    \node[box, right=14mm of browser] (edge) {Vercel edge\\(same origin)};
+    \node[box, above right=4mm and 14mm of edge] (static) {Static SPA\\\code{code/frontend/dist}};
+    \node[box, below right=4mm and 14mm of edge] (fn) {FastAPI function\\\code{api/index.py}, \code{sin1}};
+    \node[box, right=14mm of fn] (db) {Neon PostgreSQL\\\code{sin1}, all tables\\incl.\ \code{stored\_files}};
+    \node[box, above=6mm of db] (cron) {Vercel Cron\\daily sweep};
+    \draw[arr] (browser) -- node[above, font=\scriptsize]{HTTPS} (edge);
+    \draw[arr] (edge) -- (static);
+    \draw[arr] (edge) |- node[pos=0.3, left, font=\scriptsize, align=right]{\code{/api}, \code{/media},\\\code{/health}} (fn);
+    \draw[arr] (fn) -- node[above, font=\scriptsize]{pooled} (db);
+    \draw[arr] (cron) -| node[pos=0.25, above, font=\scriptsize]{\code{Bearer CRON\_SECRET}} (fn);
+  \end{tikzpicture}}
+  \caption{Production deployment. One origin serves the SPA and the API;
+    the database, including uploaded files, lives outside the
+    function so nothing is lost between invocations or deployments.}
+  \label{fig:deployment}
+\end{figure}
+
+\subsection{High-Level Design}
+
+The UML model drawn at mid-semester covered the complete platform,
+including the parts then unbuilt~\cite{fowler2003uml}. It is reproduced
+here because the implementation now follows it, and the few places where
+the build deliberately departs from it are noted. Figure~\ref{fig:usecase}
+gives the actors and use cases. Poster and Worker are capacities of the
+same student account, not account types: the system decides which rules
+apply by comparing the requester with the owner of the gig or contract
+in question, never by reading a stored role.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{figures/uml-use-case.jpg}
+  \caption{Use case diagram: actors, the system boundary, and the
+    include and extend relationships. Every use case is now implemented
+    except two: \emph{Verify email via OTP}, removed from scope by
+    decision, and screening a prohibited category at posting time
+    (FR-3.8), for which administrator takedowns are the current
+    control.}
+  \label{fig:usecase}
+\end{figure}
+
+Figures~\ref{fig:class1} and~\ref{fig:class2} give the domain model and
+the accounting design. Every money attribute is a whole number of paise,
+never a floating-point number. A \code{LedgerTransaction} owns two or
+more \code{LedgerEntry} rows that sum to zero; each student owns an
+AVAILABLE and a HELD account and there is one PLATFORM account; a balance
+is always the sum of the entries posted to an account. The diagram
+marks \code{ReputationSummary} as \emph{derived}; the implementation
+honours that literally by never storing it (Section~\ref{sec:m7}).
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.36\textheight,keepaspectratio]{figures/uml-class-domain.jpg}
+  \caption{Class diagram, part 1 of 2: the domain model.}
+  \label{fig:class1}
+  \vspace{6mm}
+  \includegraphics[width=0.92\textwidth,height=0.36\textheight,keepaspectratio]{figures/uml-class-ledger.jpg}
+  \caption{Class diagram, part 2 of 2: ledger entities and the services
+    that write to them.}
+  \label{fig:class2}
+\end{figure}
+
+The contract state machine (Figure~\ref{fig:state}) ties the design
+together. Each labelled transition names its ledger effect, so the
+diagram doubles as the specification of what the escrow service writes.
+In the code it is a table of (state, trigger) pairs, and
+\code{apply\_transition} is the only function that changes a contract's
+status; anything not in the table is a 409 conflict.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{figures/uml-contract-state.jpg}
+  \caption{Contract state machine with the ledger effect of each
+    transition. Implemented as \code{contract\_service.TRANSITIONS}.}
+  \label{fig:state}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.9\textwidth,height=0.36\textheight,keepaspectratio]{figures/uml-activity-award.jpg}
+  \caption{Activity diagram, part 1 of 2: posting, bidding and award.}
+  \label{fig:act1}
+  \vspace{6mm}
+  \includegraphics[width=0.9\textwidth,height=0.36\textheight,keepaspectratio]{figures/uml-activity-settlement.jpg}
+  \caption{Activity diagram, part 2 of 2: delivery, review and
+    settlement, converging on clearing the hold and recomputing
+    reputation.}
+  \label{fig:act2}
+\end{figure}
+
+\subsection{Technical Stack}
+
+\begin{itemize}
+\item \textbf{Framework/Language:} Python~3.12+ with FastAPI for the
+  API~\cite{ramirez2024fastapi}, and TypeScript with React~18 for the
+  browser application~\cite{react2024}. FastAPI derives validation and
+  the OpenAPI document (49 operations, served at \code{/docs}) from the
+  same type annotations, so the documentation cannot drift from the
+  endpoints.
+\item \textbf{Database:} PostgreSQL~\cite{postgres2024} through
+  SQLAlchemy~2 and Alembic~\cite{bayer2024sqlalchemy}. Ten sequential
+  migrations build the schema; the tests ran on PostgreSQL~17 and
+  production runs PostgreSQL~18.7 on Neon~\cite{neon2026}.
+\item \textbf{Hosting:} Vercel~\cite{vercel2026functions}: the SPA as
+  static output and the API as one Python function in the Singapore
+  region (\code{sin1}), beside the database; Vercel Cron for the daily
+  sweep.
+\item \textbf{Tools:} Vite, pytest, Vitest with React Testing Library,
+  Playwright~\cite{playwright2024} for browser journeys and screenshots,
+  Ruff, ESLint, the TypeScript compiler, Docker Compose for local
+  PostgreSQL, and Git with one commit per milestone.
+\item \textbf{Libraries:} Pydantic~v2, bcrypt~\cite{provos1999bcrypt},
+  python-multipart, psycopg~3, React Router and Framer Motion. There is
+  still no HTTP client library on the frontend: one \code{request()}
+  wrapper over \code{fetch} is the only code that knows the API address.
+\end{itemize}
+
+\section{Implementation Details}
+
+The work was delivered as the eight milestones of the project plan,
+each ending with its tests run and reported before the next began.
+Table~\ref{tab:history} is the actual record of when each was reached,
+taken from the repository history.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}llX@{}}
+    \toprule
+    Date & Milestone & Outcome \\
+    \midrule
+    Sep--Oct 2026 & 1--3 (first pass) & Auth, gig board, applications, profiles; mid-semester report in September, committed 28 Oct \\
+    28 Oct 2026 & 4 & Contracts, status history, guarded transitions; code moved under \code{code/} \\
+    3 Nov 2026 & 5 & Escrow on a double-entry ledger, idempotency keys, wallet \\
+    3 Nov 2026 & 6 & Deliverables, revisions, disputes, rulings, timeout sweeper \\
+    29 Nov 2026 & 2--3 (completion) & Gig edit/withdraw, application withdrawal, bids and counter-offers \\
+    29 Nov 2026 & 7 & Ratings and derived reputation \\
+    29 Nov 2026 & 8 & Takedowns, reconciliation, audited roles, audit log, platform statistics \\
+    29 Nov 2026 & Deployment & Database file storage, serverless configuration, Vercel and Neon \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Project history from the Git log.}
+  \label{tab:history}
+\end{table}
+
+\subsection{Module 1: Identity and Sessions}
+
+Registration splits the address on the last \code{@} and compares the
+whole domain with \code{thapar.edu}, so \code{a@fakethapar.edu} and
+\code{a@thapar.edu.fake.com} are both rejected, and the attack strings
+are in the test suite. Passwords are hashed with bcrypt at work
+factor~12. Login creates a random 256-bit token whose SHA-256 is stored
+in \code{sessions}; logout deletes the row. Unknown email and wrong
+password return the same body after the same bcrypt cost, and ten
+failures lock the account for fifteen minutes. In production the cookie
+is \code{HttpOnly; Secure; SameSite=Lax}, verified on the live
+deployment.
+
+\subsection{Module 2: Gig Management}
+
+Students post gigs with a title, scope, category, budget, deadline and
+expected effort; the board offers search, category, budget and deadline
+filters, four sort orders and pagination capped at 50 rows. Completing
+FR-3.7, \code{PATCH /gigs/\{id\}} edits a gig with the same validation as
+posting, and \code{POST /gigs/\{id\}/withdraw} moves it to a new
+WITHDRAWN state and declines its pending applicants. Both take the gig's
+row lock, the same lock an award takes, so an edit cannot race an award.
+Poster and state are absent from both request schemas: a field that
+cannot be sent cannot be forged.
+
+\subsection{Module 3: Applications, Bids and Counter-offers}
+
+An application may now carry \code{bid\_paise}; null means the posted
+budget, so every earlier application kept its meaning when the column
+was added. The poster can answer with \code{counter\_paise}, and the
+applicant accepting it turns it into their bid. The deliberate design
+decision is that a counter-offer binds only once the applicant agrees:
+until then an award pays the applicant's own price, so neither party can
+be charged or paid an amount they did not agree to. The applicant can
+withdraw a pending application (FR-4.8); WITHDRAWN is terminal and the
+poster can never set it. Accepting an applicant escrows the agreed
+price, closes the gig and declines everyone else in one transaction.
+
+\subsection{Module 4: Contracts}
+
+The award creates a contract that freezes the gig's terms (title,
+scope, category, agreed amount, deadline) so a later edit cannot change
+what was agreed, and records transition~1 in an append-only status
+history. Every lifecycle action locks the contract row first and
+re-reads its state under the lock, so two concurrent requests cannot
+both pass the state check. A stranger asking for a contract gets 404,
+not 403, so contract identifiers cannot be probed.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{figures/uml-seq-award.jpg}
+  \caption{Sequence diagram: accepting an applicant and moving funds
+    into escrow. The idempotency key is looked up first, then the row
+    lock is taken, then the state is checked.}
+  \label{fig:seq1}
+\end{figure}
+
+\subsection{Module 5: Escrow and the Double-Entry Ledger}
+
+\code{ledger\_service.post} is the single place money moves. It refuses
+fewer than two entries, a zero amount, or a non-zero sum; deferred
+constraint triggers check the same rules again at commit, row triggers
+refuse UPDATE and DELETE, and statement triggers refuse TRUNCATE, so a
+correction can only be a new compensating transaction. A further
+deferred trigger refuses any student account ending a transaction below
+zero, and partial unique indexes allow one hold and one settlement per
+contract, so funds can be neither stranded nor paid out twice.
+Money-moving requests carry an \code{Idempotency-Key}: the key is
+claimed before the operation runs and committed with it, so a retried
+request replays the first answer instead of moving funds
+again~\cite{kleppmann2017ddia}.
+
+\subsection{Module 6: Delivery, Disputes and the Sweeper}
+
+The worker asks for an upload ticket, sends the file straight to a
+short-lived HMAC-signed address, then submits the object key with the
+SHA-256 the browser computed; the server re-hashes the stored object and
+refuses a mismatch. Stored objects are write-once. The poster confirms
+(release), requests a revision up to a limit, or disputes; the worker
+may also dispute. An administrator reviews an ordered evidence timeline
+with every deliverable's hash and a fresh download link, and rules for
+the worker, for the poster, or a split, each as one balanced transaction
+that clears the hold. An administrator who is a party can never rule. A
+sweeper releases payment when the review window closes and opens a
+dispute when a delivery deadline passes; because every step runs under
+the contract lock, a poster's confirmation racing the sweeper settles
+exactly once.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.36\textheight,keepaspectratio]{figures/uml-seq-delivery.jpg}
+  \caption{Sequence diagram: deliverable upload through a signed
+    address, and confirmation racing the sweeper.}
+  \label{fig:seq2}
+  \vspace{6mm}
+  \includegraphics[width=0.92\textwidth,height=0.36\textheight,keepaspectratio]{figures/uml-seq-dispute.jpg}
+  \caption{Sequence diagram: raising a dispute and resolving it from the
+    evidence timeline.}
+  \label{fig:seq3}
+\end{figure}
+
+\subsection{Module 7: Ratings and Reputation}
+\label{sec:m7}
+
+Once a contract is RELEASED, REFUNDED or SPLIT, each party may rate the
+other once, from 1 to 5, with an optional comment (FR-8.6). The
+\code{ratings} table enforces the score range, one rating per rater per
+contract and no self-rating as constraints, and a trigger refuses a
+rating unless the contract is settled and the pair is exactly its poster
+and worker. Ratings are append-only, so nobody can later edit history to
+move a reputation.
+
+Reputation is never stored (FR-8.7). Every read recomputes it from
+ratings joined to settled contracts: overall and per-capacity averages,
+the score distribution, settled contracts as worker and as poster, how
+many paid out, and recent comments without the rater's identity.
+``Recomputable at any time'' therefore holds by construction rather than
+by a maintenance job. The computation for many students runs in a fixed
+number of grouped queries, so the applicant list, which shows each
+applicant's track record to the poster deciding between them, costs the
+same for one applicant or fifty. Figure~\ref{fig:ui-detail} shows the
+poster's reputation as an applicant sees it.
+
+\subsection{Module 8: Administration and the Audit Log}
+
+\textbf{Audit log (NFR-20).} Every administrative and money-moving
+action writes an entry in the same database transaction as the action
+itself: actor (or the system), action, target and JSON details. Because
+\code{ledger\_service.post} is the only path that writes ledger
+transactions, it is the one place that audits money, and no money can
+move unaudited. Dispute rulings, takedowns, role changes and
+reconciliation runs write their own entries. Triggers refuse UPDATE,
+DELETE and TRUNCATE on the log, so not even an administrator can edit
+it.
+
+\textbf{Takedowns (FR-8.8).} An administrator removes a prohibited open
+gig with a stated reason; the gig moves to TAKEN\_DOWN, its pending
+applicants are declined, and its poster sees why. An awarded gig cannot
+be taken down, because its money is in escrow and the contract's dispute
+route is the correct way to unwind it.
+
+\textbf{Roles (FR-2.8).} Administrators grant and revoke administrator
+from a Users page that can search accounts and, as the permission matrix
+allows, see email addresses. Nobody can change their own role, which
+also means the last administrator can never be removed. The command-line
+script remains only to bootstrap the very first administrator: once one
+exists it refuses unless forced, and its promotion is audited with no
+actor.
+
+\textbf{Reconciliation (FR-8.8).} The report computes every expected
+figure from the contracts and every actual figure from the ledger, and
+compares them: the ledger sums to zero; no transaction is unbalanced;
+the platform account equals minus all deposits; student money equals all
+deposits; total held equals the agreed amount of every live contract;
+each contract's escrow matches its status; each poster's held account
+matches their live contracts; each contract has exactly one hold; each
+was settled exactly as often as its status requires; and no student
+account is overdrawn. Mismatching contracts and accounts are listed. The
+run is audited, which is why it is a POST: no GET in the system writes.
+Figure~\ref{fig:ui-admin} shows the report on the production ledger.
+
+\textbf{Platform statistics.} The gigs board shows live figures counted
+from the database on each request: registered students and how many
+joined this week, open and total gigs, contracts completed and in
+progress, and the average rating. Following the SRS rule that visitors
+reach only signup and login, the figures need a session. Administrators
+get breakdowns by state and status and the money totals.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{figures/ui-admin-reconciliation.jpg}
+  \caption{Administration overview on the production deployment: live
+    statistics and a reconciliation run with all ten checks passing.}
+  \label{fig:ui-admin}
+\end{figure}
+
+\subsection{Module 9: Production Deployment}
+
+Serverless hosting removes three things the development setup relied
+on, and each needed a design change rather than a configuration flag.
+
+\textbf{No persistent disk.} Uploaded avatars, resumes and deliverables
+lived on local disk, which does not survive between invocations. A
+\code{STORAGE\_BACKEND} setting now selects \code{local} (unchanged,
+used in development and tests) or \code{database}, which stores bytes in
+a \code{stored\_files} table under exactly the same keys, signatures and
+hashing. Deliverables stay write-once through the primary key and cannot
+be deleted (a trigger), satisfying FR-5.8's intent that files not live on
+local disk. Avatars and resumes, previously a public static mount, are
+now served only to signed-in users.
+
+\textbf{No background thread.} The sweeper ran as a thread inside the
+API process. In production each instance instead runs a throttled,
+non-blocking sweep from incoming API requests at most once a minute, and
+Vercel Cron calls a sweep endpoint daily with a bearer secret as a
+backstop. Row locks already made concurrent sweeps safe, so no new
+coordination was needed.
+
+\textbf{Short-lived connections and size limits.} The database is
+reached through Neon's connection pooler with one connection per request
+and server-side prepared statements disabled, which transaction-mode
+pooling cannot keep. Vercel caps a request body at 4.5\,MB, so
+production lowers the resume and deliverable limits to 4\,MB; the
+profile page reads the real limits from the API instead of hard-coding
+them.
+
+The release procedure is to run \code{alembic upgrade head} against the
+database's direct connection and then \code{vercel deploy --prod}. The
+production schema was created by the same ten migrations the tests use.
+
+\subsection{User Interface}
+
+Figures~\ref{fig:ui-board} to~\ref{fig:ui-phone} show the production
+application. The interface keeps the visual system of the mid-semester
+prototype: a collapsible sidebar on wide screens becomes a scrolling tab
+bar on phones, and every page was checked for horizontal overflow at
+1440, 820 and 375 pixel widths.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{figures/ui-gigs-board.jpg}
+  \caption{The gigs board, with the live platform statistics strip
+    including the registered-user count.}
+  \label{fig:ui-board}
+  \vspace{6mm}
+  \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{figures/ui-gig-detail.jpg}
+  \caption{A gig's detail page as an applicant sees it, with the
+    poster's recomputed reputation.}
+  \label{fig:ui-detail}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.74\textheight,keepaspectratio]{figures/ui-contract.jpg}
+  \caption{A settled contract: the deliverable with its SHA-256, both
+    parties' ratings, nothing left in escrow, and the full status
+    history.}
+  \label{fig:ui-contract}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{figures/ui-audit-log.jpg}
+  \caption{The audit log, with money movements and administrative
+    actions, including system-initiated ones.}
+  \label{fig:ui-audit}
+  \vspace{6mm}
+  \includegraphics[width=0.42\textwidth,height=0.36\textheight,keepaspectratio]{figures/ui-phone-gigs.jpg}
+  \caption{The gigs board at phone width.}
+  \label{fig:ui-phone}
+\end{figure}
+
+% =====================================================================
+\chapter{Results and Evaluation}
+\label{ch:results}
+% =====================================================================
+
+\section{Testing Methodology}
+
+\begin{itemize}
+\item \textbf{Unit Testing:} Pure rules are tested directly: the email
+  and password validators, formatting of paise, settings validation
+  (including the refusal to start in production with the default secret
+  and the normalisation of provider database URLs), and frontend
+  components such as the reputation badge.
+\item \textbf{Integration Testing:} The backend suite runs every request
+  through the full route, service, repository and database path against
+  a real PostgreSQL database. The harness downgrades to an empty schema
+  and applies all ten Alembic migrations at the start of each run, so a
+  migration that does not match the models, or one whose downgrade is
+  broken, fails the suite. Tables are truncated between tests. A
+  dedicated group of tests bypasses the application and writes to the
+  database directly, to prove that the database itself refuses an
+  unbalanced or edited ledger, an edited rating, an edited audit entry,
+  a deleted deliverable, and a rating on an unsettled contract.
+\item \textbf{End-to-End Testing:} A Playwright script drives the real
+  user interface with three separate accounts: sign up, fund a wallet,
+  post a gig, bid, counter-offer, accept the counter, award, deliver a
+  file, download it, confirm, rate both ways, check the worker's wallet
+  and reputation, bootstrap an administrator, run reconciliation, search
+  users, read the audit log, and take a gig down. It records console
+  errors and failed requests and checks nine routes for horizontal
+  overflow at tablet and phone widths. It was run against the local
+  stack with production-like settings and then against the production
+  deployment.
+\item \textbf{Performance Testing:} A load test against production for
+  NFR-5 and browser timing of the gigs board for NFR-6, both reported in
+  Section~\ref{sec:perf}.
+\item \textbf{Deployment Testing:} After deployment the data written by
+  the end-to-end run was checked again after two further redeployments:
+  sessions, the uploaded avatar, the settled contract with its ratings
+  and deliverable, the wallet balance and the statistics were all
+  intact.
+\end{itemize}
+
+\section{Performance Metrics}
+\label{sec:perf}
+
+\textbf{Automated tests.} Table~\ref{tab:tests} gives the test counts,
+from the test runner, by file. Every test passes; the backend runs in
+about three minutes against PostgreSQL~17.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{@{}llr@{}}
+    \toprule
+    Area & Test file & Cases \\
+    \midrule
+    Registration & \code{test\_registration.py} & 29 \\
+    Login and sessions & \code{test\_auth\_session.py} & 15 \\
+    Gig listing and detail & \code{test\_gigs.py} & 16 \\
+    Posting and applications & \code{test\_applications.py} & 28 \\
+    Gig edit, withdrawal and bids & \code{test\_gig\_edit\_and\_bids.py} & 23 \\
+    Profile and uploads & \code{test\_profile.py} & 12 \\
+    Contracts & \code{test\_contracts.py} & 5 \\
+    Escrow and ledger & \code{test\_ledger.py} & 28 \\
+    Delivery and disputes & \code{test\_delivery.py} & 25 \\
+    Ratings and reputation & \code{test\_ratings.py} & 15 \\
+    Administration and audit & \code{test\_admin.py} & 31 \\
+    Production configuration & \code{test\_production.py} & 20 \\
+    Health and model & \code{test\_health\_and\_model.py} & 9 \\
+    \midrule
+    \textbf{Backend total} & pytest & \textbf{256} \\
+    \midrule
+    Validation rules & \code{validation.test.ts} & 16 \\
+    Wallet & \code{wallet.test.tsx} & 15 \\
+    Administration & \code{admin.test.tsx} & 9 \\
+    Bids and withdrawal & \code{bids.test.tsx} & 7 \\
+    Ratings & \code{ratings.test.tsx} & 5 \\
+    Auth, lists, contracts, delivery & four files & 15 \\
+    \midrule
+    \textbf{Frontend total} & Vitest & \textbf{67} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Automated test cases by area. Parameterised cases are counted
+    individually. At mid-semester the totals were 103 and 20.}
+  \label{tab:tests}
+\end{table}
+
+\textbf{NFR-5: API latency under load.} Fifty concurrent signed-in
+virtual students each made 40 requests in a loop over the endpoints a
+student uses (gig list, gig detail, statistics, applications, wallet),
+2\,000 requests per run, against the production deployment from a
+development laptop. Table~\ref{tab:nfr5} gives every run.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Run & Requests & Errors & p50 (ms) & p95 (ms) & p99 (ms) & Under 1\,s \\
+    \midrule
+    2 & 2\,000 & 8 & 303 & 611 & 1\,337 & 98.0\% \\
+    3 & 2\,000 & 0 & 289 & 593 & 1\,038 & 99.0\% \\
+    4 & 2\,000 & 0 & 296 & 652 & 1\,455 & 98.0\% \\
+    5 & 2\,000 & 0 & 278 & 617 & 861 & 99.6\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{NFR-5 load test: 50 concurrent users, production. Throughput
+    was 130 to 141 requests per second.}
+  \label{tab:nfr5}
+\end{table}
+
+The 95th percentile stayed between 593 and 652\,ms in every run, so
+\textbf{NFR-5 is met}: at least 95\% of requests completed within one
+second under 50 concurrent users. For completeness: run~1 failed to
+connect before generating any load and is excluded; run~2 had 8 failed
+requests (0.4\%) whose cause was not captured, which is why later runs
+recorded every failure's status, and they recorded none. An earlier
+exploratory run whose first requests arrived while Vercel was starting
+new function instances showed a p95 of 3.2\,s on the first endpoint
+each user called; cold starts during scale-out are the main source of
+tail latency on this platform.
+
+\textbf{NFR-6: first render of the gigs board.} Measured in Chromium
+against production, from navigation until the first gig card is
+visible, for a signed-in student. With a cold browser cache (a fresh
+browser context each time), 14 samples gave medians of 2.39\,s and
+2.75\,s in two series; 10 of 14 were under three seconds and the slowest
+took 5.9\,s. With a warm cache (a returning student), 7 samples had a
+median of 0.99\,s and a maximum of 1.15\,s. \textbf{NFR-6 is therefore
+met for returning students and restated for first visits}: the median
+first visit renders in under three seconds, but about a quarter of cold
+first visits did not. The cause is structural rather than a slow query:
+\code{/health}, which touches no database, takes about as long as
+\code{/health/db}, so the cost is in the round trips (page, script,
+session check, then the gigs and statistics requests) through the
+hosting platform. This is the measured value the SRS acceptance
+criterion~7 asks for in place of the original target.
+
+\textbf{Objectives.} Table~\ref{tab:objectives} gives the status of each
+objective of Chapter~1.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}lllX@{}}
+    \toprule
+    & Objective & Status & Evidence \\
+    \midrule
+    1 & Institutional access & Met & Whole-domain check; 29 registration tests \\
+    2 & Revocable sessions & Met & Session table; 15 tests; Secure cookie live \\
+    3 & Gig board & Met & 16 + 23 tests; edit/withdraw in UI \\
+    4 & Applications and bids & Met & 28 + 23 tests; bid journey in browser \\
+    5 & Contracts and escrow & Met & 5 + 28 tests; database triggers \\
+    6 & Delivery and disputes & Met & 25 tests; delivery journey in browser \\
+    7 & Ratings and reputation & Met & 15 tests; reputation shown live \\
+    8 & Administration & Met & 31 tests; reconciliation live, 10 of 10 \\
+    9 & Production deployment & Met & Live URL; data intact after redeploys \\
+    10 & Verification & Met & 323 tests, browser runs, NFR-5 met, NFR-6 measured \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Objective status for the final system.}
+  \label{tab:objectives}
+\end{table}
+
+For scale, the backend is about 7\,200 lines of Python application code,
+4\,100 lines of tests and 1\,300 lines of migrations; the frontend is
+about 6\,600 lines of TypeScript and TSX, 2\,500 lines of CSS and 1\,600
+lines of tests. The schema has 15 application tables.
+
+\section{Analysis}
+
+\begin{itemize}
+\item \textbf{Did you meet your objectives?} All ten were met, with
+  NFR-6 restated with measured values as the acceptance criteria allow.
+  Every milestone of the plan is implemented, and the requirements the
+  mid-semester build had left pending inside Milestones~2 and~3 (FR-3.7,
+  FR-4.8, FR-4.9 and FR-5.8) are complete. What remains unimplemented is
+  listed in Section~\ref{sec:future} and was out of scope by decision.
+
+\item \textbf{Where did you exceed expectations?} Three places. First,
+  the database enforces nearly every money and evidence rule itself, so
+  the reconciliation test had to write a release that every trigger
+  accepts to find a case only reconciliation can catch, and the report
+  caught it. Second, the reputation summary is genuinely derived on every
+  read instead of being a cached figure that could drift. Third, the
+  test suite grew from 123 to 323 cases while staying weighted towards
+  rejection paths, and it runs on the real migrations, so the production
+  schema was built by code the tests had already exercised.
+
+\item \textbf{What challenges did you encounter?} The serverless
+  platform removed the disk, the background thread and long-lived
+  connections all at once. Several defects were found only by running
+  the system rather than reading it: the database file store first
+  checked a driver row count that reports $-1$ for this kind of insert,
+  so a second upload to the same key was silently accepted; the mobile
+  tab bar showed administrator destinations to every student and
+  overflowed narrow screens; posting a gig from the sidebar while already
+  on the board showed no confirmation; the first deployment failed
+  because an ignore pattern meant for an old top-level folder also
+  matched the real code folders; and the API client could not address
+  its own origin.
+
+\item \textbf{How did you resolve them?} The storage backend became a
+  setting with a database implementation behind the same interface, and
+  the write-once check now asks the database which row it wrote
+  (\code{RETURNING}). The sweeper became request-driven with a scheduled
+  backstop, which the existing row locks already made safe. Each
+  interface defect was fixed and covered by a test, and the end-to-end
+  browser run, which found them, was kept as a check run against
+  production. Throughout, the rule from mid-semester held: a constraint
+  belongs where it cannot be bypassed, and a number shown as money states
+  that no real money moves.
+\end{itemize}
+
+The main limitations are recorded honestly. Email ownership is still not
+verified, so the domain check remains the whole of the access control.
+The production function is in Singapore, so latency depends on the
+user's distance from it. Uploads are capped at 4\,MB by the hosting
+platform. The sweeper's backstop runs daily on the free plan, with the
+request-driven sweep covering the time in between.
+
+% =====================================================================
+\chapter{Conclusion}
+% =====================================================================
+
+\section{Summary of Work}
+
+The objective was a gig marketplace restricted to one institution that
+solves the four problems of informal campus work: no shared place to
+look, no membership test, no record, and no payment protection. The
+finished system addresses all four. A student with an \code{@thapar.edu}
+address can post work, find work, negotiate a price, agree a contract
+whose terms are frozen, have the money held in escrow, deliver evidence
+with a recorded hash, be paid by confirmation, timeout or ruling, and
+rate the other party. Administrators can rule on disputes, take down
+prohibited gigs, manage roles and reconcile the ledger, and every money
+movement and administrative action is in an audit log nobody can edit.
+The application is deployed at \code{https://campusgig-jade.vercel.app},
+with its data and files persisting across deployments.
+
+\section{Key Findings}
+
+\begin{itemize}
+\item \textbf{Finding 1:} A rule in the database removes a class of bugs,
+  but a rule that only the database enforces cannot see intent. The
+  triggers stop unbalanced, edited or overdrawn ledgers; only the
+  reconciliation report, which compares the ledger with the contracts,
+  noticed a perfectly balanced payment that should never have been made.
+  Both layers were needed.
+\item \textbf{Finding 2:} Deriving a figure on every read is simpler and
+  safer than storing and maintaining it, when the query is cheap. The
+  reputation summary cannot drift because it does not exist between
+  reads.
+\item \textbf{Finding 3:} Running the real system finds defects that
+  review and unit tests do not. Every interface defect fixed in the final
+  phase was found by a browser driving the application, and the most
+  serious storage defect was found by a test that exercised the database
+  backend rather than a mock of it.
+\item \textbf{Finding 4:} Designing ahead paid off a second time. The
+  mid-semester UML model is what the last five milestones were built
+  against, and the layering chosen for three milestones carried eight
+  without restructuring; even the move to serverless hosting changed
+  only the two storage modules, the database engine setup and the
+  sweeper's trigger.
+\end{itemize}
+
+\section{Future Work and Recommendations}
+\label{sec:future}
+
+\begin{enumerate}
+\item Reinstate email ownership verification (FR-1.17) before the
+  platform is used beyond the laboratory, as the SRS acceptance criteria
+  require.
+\item Add per-network-address rate limiting on the authentication
+  endpoints (NFR-19), using the database or a shared store, and scanning
+  of uploaded files (NFR-21).
+\item Reduce first-visit latency for NFR-6: return the session and the
+  first page of gigs in one request, serve the board's first page from
+  an edge cache, or keep a warm function instance.
+\item Screen gig categories against a prohibited list at posting time
+  (FR-3.8), complementing takedowns, and move gig search to a full-text
+  index once the table approaches ten thousand rows (NFR-4).
+\item Express the permission matrix in one place in the service layer
+  (FR-2.9) so it can be reviewed and tested as a whole.
+\item Real payments remain out of scope; integrating a gateway would
+  settle the ledger's simulated balances externally and needs its own
+  regulatory review.
+\end{enumerate}
+
+\section{Final Remarks}
+
+The lesson of the first half of the project was deciding what not to
+build: no payment button appeared until there was a ledger behind it.
+The lesson of the second half was that the ledger alone was not enough.
+A system that moves value, even simulated value, has to be able to prove
+afterwards that it moved it correctly, so the last milestone added an
+audit log nobody can edit and a report that checks the books against the
+contracts. Watching that report pass on the production ledger, and fail
+on a ledger deliberately tampered with in a test, is the clearest
+evidence that the platform does what it claims. The second lesson is
+that a deployment is not finished when a URL exists: the persistence of
+an uploaded file across a redeploy, a cookie's Secure flag, and a
+scheduler's secret were each verified on the live system rather than
+assumed.
+
+\printbibliography[heading=bibintoc]
+
+\end{document}

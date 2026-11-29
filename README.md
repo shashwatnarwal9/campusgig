@@ -249,6 +249,13 @@ Uploaded files live in the database (`stored_files`), so they survive restarts
 and redeploys. Vercel Cron calls `/api/v1/internal/sweep` daily and API requests
 run a throttled sweep, since serverless functions cannot keep a background thread.
 
+## Reports
+
+- [`project-proposal/`](project-proposal/): the project proposal.
+- [`project-report-prototype-stage/`](project-report-prototype-stage/): the mid-semester report.
+- [`project-report-final/`](project-report-final/): the final evaluation report
+  (`main.pdf`, LaTeX source on the course `tietreport` class).
+
 ## Repository layout
 
 ```
