@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
+import { formatBudget, rupeesToPaise } from '../../lib/format';
 import { ApiError, errorMessage } from '../../services/apiClient';
 import { gigApi } from '../../services/gigApi';
 import type { GigDetail } from '../../types/gig';
@@ -11,15 +12,22 @@ const MAX_MESSAGE = 1000;
 
 export function ApplyPanel({ gig }: { gig: GigDetail }) {
   const [message, setMessage] = useState('');
+  const [bid, setBid] = useState('');
   const [applied, setApplied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const apply = async () => {
     setError(null);
+    // An empty price means "at the posted pay"; anything typed must be a real amount.
+    const bidPaise = bid.trim() ? rupeesToPaise(bid) : null;
+    if (bid.trim() && bidPaise === null) {
+      setError('Enter your price as a positive amount in rupees, like 1500 or 1500.50.');
+      return;
+    }
     setSubmitting(true);
     try {
-      await gigApi.apply(gig.id, message.trim() || null);
+      await gigApi.apply(gig.id, message.trim() || null, bidPaise);
       setApplied(true);
     } catch (caught) {
       // Applying twice is a normal thing to try after a refresh, so treat the
@@ -38,7 +46,11 @@ export function ApplyPanel({ gig }: { gig: GigDetail }) {
     return (
       <div className="summary-card">
         <h2 className="summary-card__title">Applications</h2>
-        <p className="field__hint">This gig is closed and is no longer taking applications.</p>
+        <p className="field__hint">
+          {gig.state === 'WITHDRAWN'
+            ? 'The poster withdrew this gig. It is no longer taking applications.'
+            : 'This gig is closed and is no longer taking applications.'}
+        </p>
       </div>
     );
   }
@@ -75,6 +87,22 @@ export function ApplyPanel({ gig }: { gig: GigDetail }) {
           value={message}
           onChange={(event) => setMessage(event.target.value)}
         />
+      </div>
+      <div className="field">
+        <label className="field__label" htmlFor="apply-bid">
+          Your price (₹)
+        </label>
+        <input
+          id="apply-bid"
+          className="field__input"
+          inputMode="decimal"
+          placeholder={String(Number(gig.budget))}
+          value={bid}
+          onChange={(event) => setBid(event.target.value)}
+        />
+        <p className="field__hint">
+          Optional. Leave empty to apply at the posted pay of {formatBudget(gig.budget)}.
+        </p>
       </div>
       <Button onClick={apply} loading={submitting} fullWidth>
         Apply for this gig

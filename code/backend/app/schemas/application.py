@@ -9,9 +9,19 @@ from app.models.application import ApplicationStatus
 from app.schemas.gig import GigSummary
 from app.schemas.user import PosterPublic
 
+# Same ceiling as a gig budget (Rs 10,00,000), in whole paise.
+MAX_BID_PAISE = 1_000_000_00
+Paise = Annotated[int, Field(strict=True, gt=0, le=MAX_BID_PAISE)]
+
 
 class ApplicationCreate(BaseModel):
     message: Annotated[str | None, Field(default=None, max_length=1000)] = None
+    # Omit to apply at the posted budget (FR-4.9).
+    bid_paise: Paise | None = None
+
+
+class CounterOffer(BaseModel):
+    amount_paise: Paise
 
 
 class ApplicationStatusUpdate(BaseModel):
@@ -26,6 +36,10 @@ class MyApplication(BaseModel):
     id: uuid.UUID
     status: ApplicationStatus
     message: str | None
+    bid_paise: int | None
+    counter_paise: int | None
+    # What an award would pay right now: the bid, or the budget without one.
+    offer_paise: int
     created_at: datetime
     updated_at: datetime
     gig: GigSummary
@@ -39,6 +53,9 @@ class GigApplicant(BaseModel):
     id: uuid.UUID
     status: ApplicationStatus
     message: str | None
+    bid_paise: int | None
+    counter_paise: int | None
+    offer_paise: int
     created_at: datetime
     applicant: PosterPublic
 
@@ -49,8 +66,8 @@ class ApplicationSummary(BaseModel):
     accepted: int
     rejected: int
     completed: int
-    # Budget of completed work. No money has moved: escrow and payments are a
-    # later milestone, and the UI labels this accordingly.
+    withdrawn: int
+    # What escrow has paid this student, read from the ledger.
     earned: Decimal
     in_progress_value: Decimal
 

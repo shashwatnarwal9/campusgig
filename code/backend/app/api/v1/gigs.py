@@ -9,7 +9,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.models.gig import GigCategory
 from app.schemas.application import ApplicationCreate, GigApplicant, MyApplication
 from app.schemas.common import Page
-from app.schemas.gig import GigCreate, GigDetail, GigSummary
+from app.schemas.gig import GigCreate, GigDetail, GigSummary, GigUpdate
 from app.services import application_service, gig_service
 
 router = APIRouter(prefix="/gigs", tags=["gigs"])
@@ -78,13 +78,27 @@ def get_gig(gig_id: uuid.UUID, db: DbSession, current_user: CurrentUser):
     return gig_service.get_gig_for_viewer(db, gig_id, current_user)
 
 
+@router.patch("/{gig_id}", response_model=GigDetail)
+def update_gig(gig_id: uuid.UUID, payload: GigUpdate, db: DbSession, current_user: CurrentUser):
+    """Poster only, while the gig is open and unawarded (FR-3.7)."""
+    return gig_service.update_gig(db, gig_id, current_user, payload)
+
+
+@router.post("/{gig_id}/withdraw", response_model=GigDetail)
+def withdraw_gig(gig_id: uuid.UUID, db: DbSession, current_user: CurrentUser):
+    """Poster only, while the gig is open and unawarded. Declines pending applicants."""
+    return gig_service.withdraw_gig(db, gig_id, current_user)
+
+
 @router.post(
     "/{gig_id}/apply", response_model=MyApplication, status_code=status.HTTP_201_CREATED
 )
 def apply_to_gig(
     gig_id: uuid.UUID, payload: ApplicationCreate, db: DbSession, current_user: CurrentUser
 ):
-    return application_service.apply_to_gig(db, gig_id, current_user, payload.message)
+    return application_service.apply_to_gig(
+        db, gig_id, current_user, payload.message, payload.bid_paise
+    )
 
 
 @router.get("/{gig_id}/applications", response_model=list[GigApplicant])

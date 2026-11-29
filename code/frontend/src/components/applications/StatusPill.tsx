@@ -5,6 +5,7 @@ const LABELS: Record<ApplicationStatus, string> = {
   ACCEPTED: 'Accepted',
   REJECTED: 'Not selected',
   COMPLETED: 'Completed',
+  WITHDRAWN: 'Withdrawn',
 };
 
 export function StatusPill({ status }: { status: ApplicationStatus }) {

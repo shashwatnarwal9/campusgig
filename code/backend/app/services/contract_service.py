@@ -100,7 +100,8 @@ def create_for_award(db: Session, gig: Gig, application: Application, poster: Us
         gig_title=gig.title,
         gig_description=gig.description,
         gig_category=gig.category,
-        amount_paise=int(gig.budget * 100),
+        # The applicant's agreed price: their bid, or the posted budget (FR-4.9).
+        amount_paise=application.offer_paise,
         deadline=gig.deadline,
         duration_days=gig.duration_days,
         status=ContractStatus.OPEN,

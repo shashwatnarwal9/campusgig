@@ -1,6 +1,13 @@
 import { request } from './apiClient';
 import type { MyApplication } from '../types/application';
-import type { GigCreatePayload, GigDetail, GigQuery, GigSummary, Page } from '../types/gig';
+import type {
+  GigCreatePayload,
+  GigDetail,
+  GigQuery,
+  GigSummary,
+  GigUpdatePayload,
+  Page,
+} from '../types/gig';
 
 export const gigApi = {
   list: (query: GigQuery, signal?: AbortSignal) =>
@@ -15,6 +22,18 @@ export const gigApi = {
   mine: (query: Pick<GigQuery, 'page' | 'page_size'>, signal?: AbortSignal) =>
     request<Page<GigDetail>>('/api/v1/gigs/mine', { query: { ...query }, signal }),
 
-  apply: (gigId: string, message: string | null) =>
-    request<MyApplication>(`/api/v1/gigs/${gigId}/apply`, { method: 'POST', body: { message } }),
+  /** Poster only, while the gig is open and unawarded. */
+  update: (gigId: string, payload: GigUpdatePayload) =>
+    request<GigDetail>(`/api/v1/gigs/${gigId}`, { method: 'PATCH', body: payload }),
+
+  /** Poster only. Pending applicants are declined. */
+  withdraw: (gigId: string) =>
+    request<GigDetail>(`/api/v1/gigs/${gigId}/withdraw`, { method: 'POST' }),
+
+  /** `bidPaise` null applies at the posted budget. */
+  apply: (gigId: string, message: string | null, bidPaise: number | null = null) =>
+    request<MyApplication>(`/api/v1/gigs/${gigId}/apply`, {
+      method: 'POST',
+      body: bidPaise === null ? { message } : { message, bid_paise: bidPaise },
+    }),
 };

@@ -7,9 +7,16 @@ from app.models.application import Application, ApplicationStatus
 
 
 def create(
-    db: Session, *, gig_id: uuid.UUID, applicant_id: uuid.UUID, message: str | None
+    db: Session,
+    *,
+    gig_id: uuid.UUID,
+    applicant_id: uuid.UUID,
+    message: str | None,
+    bid_paise: int | None = None,
 ) -> Application:
-    application = Application(gig_id=gig_id, applicant_id=applicant_id, message=message)
+    application = Application(
+        gig_id=gig_id, applicant_id=applicant_id, message=message, bid_paise=bid_paise
+    )
     db.add(application)
     db.flush()
     return application
@@ -86,4 +93,15 @@ def reject_other_pending(db: Session, gig_id: uuid.UUID, keep_application_id: uu
         )
     ).unique()
     for application in others:
+        application.status = ApplicationStatus.REJECTED
+
+
+def reject_pending_for_gig(db: Session, gig_id: uuid.UUID) -> None:
+    """A withdrawn or removed gig declines everyone still waiting on it."""
+    pending = db.scalars(
+        select(Application).where(
+            Application.gig_id == gig_id, Application.status == ApplicationStatus.APPLIED
+        )
+    ).unique()
+    for application in pending:
         application.status = ApplicationStatus.REJECTED

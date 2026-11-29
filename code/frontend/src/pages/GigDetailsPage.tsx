@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { ApplicantList } from '../components/applications/ApplicantList';
 import { ApplyPanel } from '../components/applications/ApplyPanel';
+import { ManageGigCard } from '../components/gigs/ManageGigCard';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
@@ -12,6 +13,7 @@ import {
   formatBudget,
   formatCategory,
   formatDate,
+  formatGigState,
   formatPostedAgo,
   formatRelativeDays,
 } from '../lib/format';
@@ -114,7 +116,7 @@ export function GigDetailsPage() {
         <div className="gig-details__tags">
           <span className="tag">{formatCategory(gig.category)}</span>
           <span className={`tag tag--${gig.state === 'OPEN' ? 'state' : 'closed'}`}>
-            {gig.state}
+            {formatGigState(gig.state)}
           </span>
           {isMine ? <span className="tag tag--mine">Your gig</span> : null}
         </div>
@@ -133,10 +135,13 @@ export function GigDetailsPage() {
             ))}
           </section>
 
-          {isMine ? <ApplicantList gigId={gig.id} onChange={() => load()} /> : null}
+          {isMine ? (
+            <ApplicantList gigId={gig.id} gig={gig} onChange={() => load()} />
+          ) : null}
         </div>
 
         <aside className="gig-details__aside">
+          {isMine ? <ManageGigCard gig={gig} onChange={setGig} /> : null}
           <div className="summary-card">
             <h2 className="summary-card__title">Summary</h2>
             <dl className="summary-card__list">
@@ -161,7 +166,7 @@ export function GigDetailsPage() {
               ) : null}
               <div>
                 <dt>Status</dt>
-                <dd>{gig.state}</dd>
+                <dd>{formatGigState(gig.state)}</dd>
               </div>
             </dl>
           </div>

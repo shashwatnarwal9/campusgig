@@ -14,6 +14,8 @@ interface PostGigDialogProps {
   open: boolean;
   onClose: () => void;
   onCreated: (gig: GigDetail) => void;
+  /** When set, the dialog edits this gig instead of posting a new one (FR-3.7). */
+  gig?: GigDetail | null;
 }
 
 interface FormState {
@@ -38,6 +40,27 @@ const CATEGORY_OPTIONS = GIG_CATEGORIES.map((category) => ({
   value: category,
   label: formatCategory(category),
 }));
+
+/** datetime-local wants local wall time, "YYYY-MM-DDTHH:mm", not an ISO instant. */
+function toLocalInput(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
+}
+
+function fromGig(gig: GigDetail): FormState {
+  return {
+    title: gig.title,
+    description: gig.description,
+    category: gig.category,
+    budget: String(Number(gig.budget)),
+    deadline: toLocalInput(gig.deadline),
+    durationDays: gig.duration_days ? String(gig.duration_days) : '',
+  };
+}
 
 function validate(form: FormState): Partial<Record<keyof FormState, string>> {
   const errors: Partial<Record<keyof FormState, string>> = {};
@@ -64,7 +87,7 @@ function validate(form: FormState): Partial<Record<keyof FormState, string>> {
   return errors;
 }
 
-export function PostGigDialog({ open, onClose, onCreated }: PostGigDialogProps) {
+export function PostGigDialog({ open, onClose, onCreated, gig = null }: PostGigDialogProps) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -87,11 +110,11 @@ export function PostGigDialog({ open, onClose, onCreated }: PostGigDialogProps) 
 
   useEffect(() => {
     if (open) {
-      setForm(EMPTY);
+      setForm(gig ? fromGig(gig) : EMPTY);
       setFieldErrors({});
       setFormError(null);
     }
-  }, [open]);
+  }, [open, gig]);
 
   const update = (key: keyof FormState) => (event: { target: { value: string } }) => {
     setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -108,7 +131,7 @@ export function PostGigDialog({ open, onClose, onCreated }: PostGigDialogProps) 
 
     setSubmitting(true);
     try {
-      const gig = await gigApi.create({
+      const payload = {
         title: form.title.trim(),
         description: form.description.trim(),
         category: form.category,
@@ -116,8 +139,8 @@ export function PostGigDialog({ open, onClose, onCreated }: PostGigDialogProps) 
         // datetime-local gives a local wall time; toISOString sends the instant.
         deadline: new Date(form.deadline).toISOString(),
         duration_days: form.durationDays.trim() ? Number(form.durationDays) : null,
-      });
-      onCreated(gig);
+      };
+      onCreated(gig ? await gigApi.update(gig.id, payload) : await gigApi.create(payload));
     } catch (error) {
       setFormError(errorMessage(error));
     } finally {
@@ -149,7 +172,7 @@ export function PostGigDialog({ open, onClose, onCreated }: PostGigDialogProps) 
           >
             <header className="sheet__header">
               <h2 className="sheet__title" id="post-gig-title">
-                Post a gig
+                {gig ? 'Edit gig' : 'Post a gig'}
               </h2>
               <button
                 className="sheet__close"
@@ -245,7 +268,7 @@ export function PostGigDialog({ open, onClose, onCreated }: PostGigDialogProps) 
                   Cancel
                 </Button>
                 <Button type="submit" loading={submitting}>
-                  Post gig
+                  {gig ? 'Save changes' : 'Post gig'}
                 </Button>
               </div>
             </form>

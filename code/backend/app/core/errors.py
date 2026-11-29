@@ -205,3 +205,21 @@ class GigNotFound(DomainError):
     status_code = 404
     code = "gig_not_found"
     message = "Gig not found."
+
+
+class GigNotEditable(DomainError):
+    status_code = 409
+    code = "gig_not_editable"
+    message = "Only an open gig that has not been awarded can be changed."
+
+
+class NotApplicant(DomainError):
+    status_code = 403
+    code = "not_applicant"
+    message = "Only the student who applied can do that."
+
+
+class NoCounterOffer(DomainError):
+    status_code = 409
+    code = "no_counter_offer"
+    message = "There is no counter-offer on this application to accept."

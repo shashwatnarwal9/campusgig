@@ -5,7 +5,13 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination } from '../components/gigs/Pagination';
 import { Alert } from '../components/ui/Alert';
 import { Spinner } from '../components/ui/Spinner';
-import { formatBudget, formatCategory, formatDate, formatPostedAgo } from '../lib/format';
+import {
+  formatBudget,
+  formatCategory,
+  formatDate,
+  formatGigState,
+  formatPostedAgo,
+} from '../lib/format';
 import { errorMessage } from '../services/apiClient';
 import { gigApi } from '../services/gigApi';
 import type { GigDetail, Page } from '../types/gig';
@@ -72,7 +78,7 @@ export function MyGigsPage() {
               <div className="gig-card__top">
                 <span className="tag">{formatCategory(gig.category)}</span>
                 <span className={`tag ${gig.state === 'OPEN' ? 'tag--state' : 'tag--closed'}`}>
-                  {gig.state}
+                  {formatGigState(gig.state)}
                 </span>
                 {gig.duration_days ? (
                   <span className="tag tag--mine">{gig.duration_days}d effort</span>

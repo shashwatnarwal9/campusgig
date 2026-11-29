@@ -33,11 +33,15 @@ class GigCategory(enum.StrEnum):
 
 
 class GigState(enum.StrEnum):
-    """Milestone 1 only browses OPEN gigs. CLOSED exists so the listing filter is
-    provably doing something; the richer lifecycle arrives with contracts."""
+    """Only OPEN gigs are listed or take applications.
+
+    CLOSED: awarded (a contract exists). WITHDRAWN: the poster pulled it before
+    awarding it (FR-3.7).
+    """
 
     OPEN = "OPEN"
     CLOSED = "CLOSED"
+    WITHDRAWN = "WITHDRAWN"
 
 
 class Gig(Base, TimestampMixin):

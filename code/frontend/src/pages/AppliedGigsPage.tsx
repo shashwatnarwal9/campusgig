@@ -6,9 +6,16 @@ import { StatCard } from '../components/applications/StatCard';
 import { Pagination } from '../components/gigs/Pagination';
 import { StatusPill } from '../components/applications/StatusPill';
 import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
-import { formatBudget, formatCategory, formatDate, formatPostedAgo } from '../lib/format';
+import {
+  formatBudget,
+  formatCategory,
+  formatDate,
+  formatPaise,
+  formatPostedAgo,
+} from '../lib/format';
 import { errorMessage } from '../services/apiClient';
 import { applicationApi } from '../services/applicationApi';
 import {
@@ -27,6 +34,8 @@ export function AppliedGigsPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
   const [page, setPage] = useState(1);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -50,6 +59,19 @@ export function AppliedGigsPage() {
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  const act = async (applicationId: string, action: () => Promise<unknown>) => {
+    setActionError(null);
+    setBusy(applicationId);
+    try {
+      await action();
+      await load();
+    } catch (caught) {
+      setActionError(errorMessage(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   if (loading && !data) {
     return (
@@ -116,6 +138,8 @@ export function AppliedGigsPage() {
         <h2 className="section-head__title">Applications</h2>
       </div>
 
+      {actionError ? <Alert tone="error">{actionError}</Alert> : null}
+
       <div className="chip-row" role="tablist" aria-label="Filter applications">
         {FILTERS.map((option) => (
           <button
@@ -173,12 +197,43 @@ export function AppliedGigsPage() {
                     <span>Your note:</span> {item.message}
                   </p>
                 ) : null}
+                {item.status === 'APPLIED' && item.counter_paise !== null ? (
+                  <div className="counter-offer">
+                    <p>
+                      The poster offered <strong>{formatPaise(item.counter_paise)}</strong> instead
+                      of your {formatPaise(item.offer_paise)}.
+                    </p>
+                    <Button
+                      onClick={() =>
+                        act(item.id, () => applicationApi.acceptCounter(item.id))
+                      }
+                      loading={busy === item.id}
+                    >
+                      Accept {formatPaise(item.counter_paise)}
+                    </Button>
+                  </div>
+                ) : null}
+                {item.status === 'APPLIED' ? (
+                  <div className="application-row__actions">
+                    <Button
+                      variant="ghost"
+                      onClick={() => act(item.id, () => applicationApi.withdraw(item.id))}
+                      disabled={busy !== null}
+                    >
+                      Withdraw application
+                    </Button>
+                  </div>
+                ) : null}
               </div>
 
               <dl className="application-row__facts">
                 <div>
-                  <dt>Pay</dt>
-                  <dd className="gig-card__budget">{formatBudget(item.gig.budget)}</dd>
+                  <dt>{item.bid_paise === null ? 'Pay' : 'Your bid'}</dt>
+                  <dd className="gig-card__budget">
+                    {item.bid_paise === null
+                      ? formatBudget(item.gig.budget)
+                      : formatPaise(item.bid_paise)}
+                  </dd>
                 </div>
                 <div>
                   <dt>Deadline</dt>

@@ -11,7 +11,8 @@ export const GIG_CATEGORIES = [
 
 export type GigCategory = (typeof GIG_CATEGORIES)[number];
 
-export type GigState = 'OPEN' | 'CLOSED';
+/** CLOSED: awarded. WITHDRAWN: pulled by its poster. */
+export type GigState = 'OPEN' | 'CLOSED' | 'WITHDRAWN';
 
 export type GigSort = 'newest' | 'deadline' | 'budget_asc' | 'budget_desc';
 
@@ -48,6 +49,9 @@ export interface GigDetail {
   updated_at: string;
   poster: Poster;
 }
+
+/** Only the fields sent are changed; duration may be cleared with null. */
+export type GigUpdatePayload = Partial<GigCreatePayload>;
 
 export interface GigCreatePayload {
   title: string;

@@ -1,6 +1,12 @@
 import type { GigSummary, Poster } from './gig';
 
-export const APPLICATION_STATUSES = ['APPLIED', 'ACCEPTED', 'REJECTED', 'COMPLETED'] as const;
+export const APPLICATION_STATUSES = [
+  'APPLIED',
+  'ACCEPTED',
+  'REJECTED',
+  'COMPLETED',
+  'WITHDRAWN',
+] as const;
 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
@@ -8,6 +14,12 @@ export interface MyApplication {
   id: string;
   status: ApplicationStatus;
   message: string | null;
+  /** The applicant's price in paise; null means the posted budget. */
+  bid_paise: number | null;
+  /** The poster's counter-offer, waiting for the applicant to accept it. */
+  counter_paise: number | null;
+  /** What an award would pay right now. */
+  offer_paise: number;
   created_at: string;
   updated_at: string;
   gig: GigSummary;
@@ -17,6 +29,9 @@ export interface GigApplicant {
   id: string;
   status: ApplicationStatus;
   message: string | null;
+  bid_paise: number | null;
+  counter_paise: number | null;
+  offer_paise: number;
   created_at: string;
   applicant: Poster;
 }
@@ -27,6 +42,7 @@ export interface ApplicationSummary {
   accepted: number;
   rejected: number;
   completed: number;
+  withdrawn: number;
   /** What escrow has paid this student, from the ledger. */
   earned: string;
   /** Agreed amount of their contracts that have not settled yet. */

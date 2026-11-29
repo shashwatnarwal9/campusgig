@@ -2248,3 +2248,67 @@ select.field__input {
   background: var(--violet-tint);
   border-radius: var(--radius-sm);
 }
+
+.pill--withdrawn {
+  color: var(--ink-faint);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.btn--danger {
+  color: #fff;
+  background: var(--danger);
+}
+
+.btn--danger:not(:disabled):hover {
+  background: #912018;
+}
+
+.confirm-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--danger-tint);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+
+.tag--withdrawn,
+.tag--taken_down {
+  color: var(--ink-soft);
+  background: var(--line);
+}
+
+.applicant-row__price {
+  margin-top: 6px;
+  font-size: 13.5px;
+}
+
+.counter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.counter-form .field__input {
+  width: 140px;
+}
+
+.counter-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: var(--violet-tint);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+
+.application-row__actions {
+  margin-top: 8px;
+}

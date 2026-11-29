@@ -8,6 +8,8 @@ from app.models.application import ApplicationStatus
 from app.schemas.application import (
     ApplicationStatusUpdate,
     ApplicationSummary,
+    CounterOffer,
+    GigApplicant,
     MyApplication,
     MyApplications,
 )
@@ -69,3 +71,25 @@ def update_status(
         payload=payload.model_dump(mode="json"),
         operation=operation,
     )
+
+
+@router.post("/{application_id}/withdraw", response_model=MyApplication)
+def withdraw(application_id: uuid.UUID, db: DbSession, current_user: CurrentUser):
+    """Applicant only, before the application is accepted (FR-4.8)."""
+    return application_service.withdraw(db, application_id, current_user)
+
+
+@router.post("/{application_id}/counter", response_model=GigApplicant)
+def counter_offer(
+    application_id: uuid.UUID, payload: CounterOffer, db: DbSession, current_user: CurrentUser
+):
+    """Poster only. Proposes a different price; it binds once the applicant accepts it."""
+    return application_service.counter_offer(
+        db, application_id, current_user, payload.amount_paise
+    )
+
+
+@router.post("/{application_id}/accept-counter", response_model=MyApplication)
+def accept_counter(application_id: uuid.UUID, db: DbSession, current_user: CurrentUser):
+    """Applicant only. The poster's counter-offer becomes the applicant's bid (FR-4.9)."""
+    return application_service.accept_counter(db, application_id, current_user)

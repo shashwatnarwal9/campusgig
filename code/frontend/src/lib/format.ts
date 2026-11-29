@@ -63,6 +63,17 @@ export function formatPostedAgo(iso: string): string {
   return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
+const GIG_STATE_LABELS: Record<string, string> = {
+  OPEN: 'Open',
+  CLOSED: 'Awarded',
+  WITHDRAWN: 'Withdrawn',
+  TAKEN_DOWN: 'Taken down',
+};
+
+export function formatGigState(state: string): string {
+  return GIG_STATE_LABELS[state] ?? state;
+}
+
 export function formatCategory(category: string): string {
   return category
     .toLowerCase()
