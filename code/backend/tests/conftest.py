@@ -68,6 +68,7 @@ from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 
 TABLES = (
+    "stored_files",
     "audit_log",
     "ratings",
     "disputes",

@@ -10,6 +10,9 @@ import { formatDate } from '../lib/format';
 import { errorMessage, mediaUrl } from '../services/apiClient';
 import { profileApi } from '../services/profileApi';
 import { ReputationPanel } from '../components/reputation/ReputationPanel';
+import { formatBytes } from '../lib/hash';
+
+const MB = 1024 * 1024;
 
 const MAX_BIO = 1000;
 
@@ -135,7 +138,9 @@ export function ProfilePage() {
               >
                 {avatar ? 'Change picture' : 'Upload picture'}
               </Button>
-              <p className="field__hint">JPEG, PNG, GIF or WEBP. Up to 2 MB.</p>
+              <p className="field__hint">
+                JPEG, PNG, GIF or WEBP. Up to {formatBytes(profile.max_avatar_bytes ?? 2 * MB)}.
+              </p>
             </div>
 
             <h2 className="profile__name">{profile.roll_no}</h2>
@@ -241,7 +246,9 @@ export function ProfilePage() {
             >
               {resume ? 'Replace resume' : 'Upload resume'}
             </Button>
-            <p className="field__hint">PDF only. Up to 5 MB.</p>
+            <p className="field__hint">
+              PDF only. Up to {formatBytes(profile.max_resume_bytes ?? 5 * MB)}.
+            </p>
           </motion.section>
 
           <motion.section

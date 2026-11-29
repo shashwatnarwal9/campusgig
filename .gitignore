@@ -20,3 +20,6 @@ deliverables/
 
 # Local tooling
 .claude/
+
+# Vercel CLI project link
+.vercel/

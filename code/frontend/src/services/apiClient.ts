@@ -5,6 +5,8 @@
  * is set on every request and no token is ever read or stored by this code.
  */
 
+// Empty means "same origin as the page", which is how production is deployed:
+// the SPA and the API share one domain, so the session cookie is first-party.
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '');
 
 export const UNAUTHORIZED_EVENT = 'campusgig:unauthorized';
@@ -54,7 +56,8 @@ export function newIdempotencyKey(): string {
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
-  const url = new URL(`${BASE_URL}${path}`);
+  // The second argument only matters when BASE_URL is empty (same origin).
+  const url = new URL(`${BASE_URL}${path}`, window.location.origin);
   Object.entries(query ?? {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {
       url.searchParams.set(key, String(value));

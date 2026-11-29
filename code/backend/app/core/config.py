@@ -1,8 +1,9 @@
 """Application configuration, driven entirely by environment variables."""
 
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Sentinel value. The app refuses to boot in production while this is in use.
@@ -49,6 +50,32 @@ class Settings(BaseSettings):
     # Timeout sweeper: confirmation windows and missed delivery deadlines
     sweeper_enabled: bool = True
     sweeper_interval_seconds: int = 60
+    # Serverless hosts have no long-lived process for the background thread.
+    # With this on, a request runs a sweep pass when the last one in this
+    # process is older than SWEEPER_INTERVAL_SECONDS (row locks keep it safe).
+    sweeper_on_request: bool = False
+    # Bearer token the scheduler sends to the sweep endpoint (Vercel Cron sends
+    # CRON_SECRET). Unset disables the endpoint.
+    cron_secret: str | None = None
+
+    # Where uploaded files live. "local": MEDIA_ROOT and DELIVERABLE_ROOT on
+    # disk (one process). "database": the stored_files table, shared by every
+    # instance and kept across redeploys.
+    storage_backend: Literal["local", "database"] = "local"
+
+    # "null" opens a connection per request and closes it after, which suits
+    # serverless functions behind a connection pooler (PgBouncer, Neon).
+    database_pool: Literal["default", "null"] = "default"
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, value: str) -> str:
+        """Hosting providers hand out postgres:// or postgresql:// URLs; SQLAlchemy
+        needs the driver named, and this project uses psycopg 3."""
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value.removeprefix(prefix)
+        return value
 
     @property
     def is_production(self) -> bool:

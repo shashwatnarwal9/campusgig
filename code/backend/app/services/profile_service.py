@@ -3,6 +3,7 @@
 from fastapi import UploadFile
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.user import User
 from app.schemas.profile import Profile, ProfileUpdate
 from app.services import storage_service
@@ -20,6 +21,8 @@ def to_schema(user: User) -> Profile:
         bio=user.bio,
         avatar_url=storage_service.public_url(user.avatar_path),
         resume_url=storage_service.public_url(user.resume_path),
+        max_avatar_bytes=settings.max_avatar_bytes,
+        max_resume_bytes=settings.max_resume_bytes,
     )
 
 

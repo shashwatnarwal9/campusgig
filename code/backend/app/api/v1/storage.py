@@ -5,9 +5,10 @@ and it is only ever issued to someone already authorised for that file.
 """
 
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from app.core.config import settings
 from app.core.errors import FileTooLarge
@@ -24,6 +25,7 @@ Signature = Annotated[str, Query(max_length=128)]
 async def upload(key: str, request: Request, expires: Expires, signature: Signature):
     object_store.verify("PUT", key, expires, signature)
     declared = request.headers.get("content-length")
+    # Checked before reading the body, so an oversized upload costs nothing.
     if declared and declared.isdigit() and int(declared) > settings.max_deliverable_bytes:
         raise FileTooLarge(
             f"A deliverable must be at most {settings.max_deliverable_bytes // (1024 * 1024)} MB."
@@ -42,9 +44,21 @@ def download(
     object_store.verify("GET", key, expires, signature, filename)
     # Always an attachment of an opaque type, never rendered by the browser, so
     # an uploaded HTML or SVG file cannot run script on this origin.
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"}
+    source = object_store.for_download(key)
+    if isinstance(source, bytes):
+        response = Response(source, media_type="application/octet-stream", headers=headers)
+        response.headers["Content-Disposition"] = _attachment(filename or "deliverable")
+        return response
     return FileResponse(
-        object_store.path_for_download(key),
+        source,
         media_type="application/octet-stream",
         filename=filename or "deliverable",
-        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+        headers=headers,
     )
+
+
+def _attachment(filename: str) -> str:
+    """The same header FileResponse builds: an ASCII fallback plus RFC 5987 UTF-8."""
+    fallback = filename.encode("ascii", "replace").decode().replace('"', "")
+    return f'attachment; filename="{fallback}"; filename*=utf-8\'\'{quote(filename)}'

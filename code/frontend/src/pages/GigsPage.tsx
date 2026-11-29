@@ -37,9 +37,7 @@ export function GigsPage() {
   const [page, setPage] = useState(1);
   const [posting, setPosting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [notice, setNotice] = useState<string | null>(
-    params.get('posted') ? 'Your gig is live. Students can apply now.' : null,
-  );
+  const [notice, setNotice] = useState<string | null>(null);
 
   // The topbar search navigates here with ?q=..., so the board follows the URL.
   const urlQuery = params.get('q') ?? '';
@@ -47,6 +45,24 @@ export function GigsPage() {
     setFilters((current) => (current.q === urlQuery ? current : { ...current, q: urlQuery }));
     setPage(1);
   }, [urlQuery]);
+
+  // The sidebar's dialog posts from any page and lands here with ?posted=1.
+  // When the board is already open that does not remount it, so react to the
+  // parameter itself: confirm, refresh the list, and drop the flag from the URL.
+  const postedFlag = params.get('posted');
+  useEffect(() => {
+    if (!postedFlag) return;
+    setNotice('Your gig is live. Students can apply now.');
+    setReloadKey((key) => key + 1);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('posted');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [postedFlag, setParams]);
 
   useEffect(() => {
     if (!notice) return;

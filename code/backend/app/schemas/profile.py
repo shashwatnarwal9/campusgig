@@ -27,3 +27,6 @@ class Profile(BaseModel):
     bio: str | None
     avatar_url: str | None
     resume_url: str | None
+    # The server's upload caps, so the page states the real limits.
+    max_avatar_bytes: int
+    max_resume_bytes: int

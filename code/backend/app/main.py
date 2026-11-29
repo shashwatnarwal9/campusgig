@@ -1,14 +1,14 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
+from app.api import media
 from app.api.v1 import api_router
 from app.api.v1 import health as health_router
 from app.core.config import settings
@@ -65,10 +65,19 @@ def create_app() -> FastAPI:
         title="CampusGig API",
         version="0.1.0",
         description=(
-            "University-only gig marketplace: auth, gigs, applications, contracts, "
-            "and escrow on a double-entry ledger (Milestones 1-5)."
+            "University-only gig marketplace: auth, gigs, applications with bids, "
+            "contracts, escrow on a double-entry ledger, delivery and disputes, ratings "
+            "and reputation, and administration with an audit log (Milestones 1-8)."
         ),
     )
+
+    if settings.sweeper_on_request:
+        # Serverless: no thread outlives a request, so the clock is checked here.
+        @app.middleware("http")
+        async def sweep_when_due(request: Request, call_next):
+            if request.url.path.startswith(settings.api_v1_prefix):
+                await run_in_threadpool(sweeper.run_if_due)
+            return await call_next(request)
 
     app.add_middleware(
         CORSMiddleware,
@@ -86,11 +95,8 @@ def create_app() -> FastAPI:
     app.include_router(health_router.router)
     app.include_router(api_router)
 
-    # Uploaded avatars and resumes. Filenames are random UUIDs, so the URL is
-    # the capability - nothing here is enumerable from an id.
-    media_root = Path(settings.media_root)
-    media_root.mkdir(parents=True, exist_ok=True)
-    app.mount("/media", StaticFiles(directory=media_root), name="media")
+    # Uploaded avatars and resumes: random UUID names, and a session required.
+    app.include_router(media.router)
 
     return app
 

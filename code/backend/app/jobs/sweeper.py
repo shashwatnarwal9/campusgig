@@ -11,6 +11,7 @@ contract row lock.
 import argparse
 import logging
 import threading
+import time
 
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -25,6 +26,28 @@ def run_once() -> dict[str, int]:
     if any(result.values()):
         log.info("sweeper: %s", result)
     return result
+
+
+_last_pass = 0.0
+_pass_lock = threading.Lock()
+
+
+def run_if_due() -> None:
+    """For hosts with no background process: at most one pass per
+    SWEEPER_INTERVAL_SECONDS per process, never blocking a second request
+    while one is already running. Failures are logged, never raised."""
+    global _last_pass
+    if time.monotonic() - _last_pass < settings.sweeper_interval_seconds:
+        return
+    if not _pass_lock.acquire(blocking=False):
+        return
+    try:
+        _last_pass = time.monotonic()
+        run_once()
+    except Exception:
+        log.exception("on-request sweeper pass failed")
+    finally:
+        _pass_lock.release()
 
 
 def run_forever(stop: threading.Event) -> None:

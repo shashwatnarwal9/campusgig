@@ -13,6 +13,7 @@ from app.models.ledger import (
 )
 from app.models.rating import Rating
 from app.models.session import UserSession
+from app.models.stored_file import StoredFile
 from app.models.user import User, UserRole
 
 __all__ = [
@@ -36,6 +37,7 @@ __all__ = [
     "LedgerReason",
     "LedgerTransaction",
     "Rating",
+    "StoredFile",
     "UserSession",
     "User",
     "UserRole",

@@ -255,3 +255,9 @@ class CannotChangeOwnRole(DomainError):
     status_code = 409
     code = "cannot_change_own_role"
     message = "Administrators cannot change their own role. Ask another administrator."
+
+
+class MediaNotFound(DomainError):
+    status_code = 404
+    code = "media_not_found"
+    message = "That file does not exist."

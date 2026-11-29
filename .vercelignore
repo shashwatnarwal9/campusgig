@@ -1,0 +1,16 @@
+# Only what the build and the function need is uploaded.
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+code/frontend/dist
+code/backend/media
+code/backend/deliverables
+code/backend/tests/_media
+code/backend/tests/_deliverables
+**/.env
+docs/audit_reports.zip
+*.pdf
+backend/
+frontend/

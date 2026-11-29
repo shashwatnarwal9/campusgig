@@ -115,7 +115,7 @@ export function AdminUsersPage() {
           onChange={(event) => setTerm(event.target.value)}
         />
         <Button type="submit" variant="secondary">
-          Search
+          Find users
         </Button>
       </form>
 
