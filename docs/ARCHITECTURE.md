@@ -1,8 +1,10 @@
 # CampusGig — Architecture
 
-Scope of this document: Milestones 1 to 6 (authentication, gigs, applications,
-contracts, escrow and ledger, delivery and disputes). Section H covers the
-Milestone 5 ledger and section I the Milestone 6 contract lifecycle.
+Scope of this document: Milestones 1 to 8 (authentication, gigs, applications
+and bids, contracts, escrow and ledger, delivery and disputes, ratings and
+reputation, administration). Section H covers the Milestone 5 ledger, section I
+the Milestone 6 contract lifecycle, section K Milestone 7, section L Milestone 8
+and section M the production deployment.
 Later milestones extend it; nothing here is designed to be thrown away.
 
 ## A. Proposed architecture
@@ -278,10 +280,15 @@ dependency; no per-route manual checks and no auth logic in route bodies.
 | POST | `/api/v1/gigs` | session | post a gig; poster is the session user |
 | GET | `/api/v1/gigs/mine` | session | gigs I posted, any state |
 | GET | `/api/v1/gigs/{gig_id}` | session | an OPEN gig, or any of my own |
-| POST | `/api/v1/gigs/{gig_id}/apply` | session | apply to a gig |
+| PATCH | `/api/v1/gigs/{gig_id}` | poster | edit an open, unawarded gig (FR-3.7) |
+| POST | `/api/v1/gigs/{gig_id}/withdraw` | poster | withdraw an open, unawarded gig (FR-3.7) |
+| POST | `/api/v1/gigs/{gig_id}/apply` | session | apply, optionally with `bid_paise` (FR-4.9) |
 | GET | `/api/v1/gigs/{gig_id}/applications` | poster | who applied to my gig |
 | GET | `/api/v1/applications/me` | session | my applications plus summary totals |
 | PATCH | `/api/v1/applications/{id}` | poster | accept / decline (completion now comes from the contract) |
+| POST | `/api/v1/applications/{id}/withdraw` | applicant | withdraw a pending application (FR-4.8) |
+| POST | `/api/v1/applications/{id}/counter` | poster | counter-offer a price (FR-4.9) |
+| POST | `/api/v1/applications/{id}/accept-counter` | applicant | the counter-offer becomes the bid |
 | GET | `/api/v1/profile` | session | my profile |
 | PATCH | `/api/v1/profile` | session | update the bio |
 | POST | `/api/v1/profile/avatar` | session | upload a profile picture |
@@ -302,7 +309,17 @@ dependency; no per-route manual checks and no auth logic in route bodies.
 | GET | `/api/v1/admin/disputes` | admin | dispute queue (`state` = open, resolved or all) |
 | GET | `/api/v1/admin/disputes/{id}` | admin | evidence timeline with hashes and download links |
 | POST | `/api/v1/admin/disputes/{id}/resolve` | admin | RELEASED / REFUNDED / SPLIT ruling |
-| GET | `/media/{path}` | none | uploaded files, served by random UUID name |
+| POST | `/api/v1/contracts/{id}/ratings` | participant, settled | rate the other party once (FR-8.6) |
+| GET | `/api/v1/users/{id}/reputation` | session | reputation recomputed from settled contracts (FR-8.7) |
+| GET | `/api/v1/stats` | session | live platform totals, including the registered-user count |
+| POST | `/api/v1/admin/gigs/{id}/takedown` | admin | take down a prohibited open gig (FR-8.8) |
+| GET | `/api/v1/admin/users` | admin | search accounts (emails visible to admins) |
+| POST | `/api/v1/admin/users/{id}/role` | admin, not self | grant or revoke ADMIN (FR-2.8) |
+| GET | `/api/v1/admin/audit` | admin | the audit log, filterable (NFR-20) |
+| POST | `/api/v1/admin/reconciliation` | admin | ledger reconciliation report, audited (FR-8.8) |
+| GET | `/api/v1/admin/stats` | admin | platform totals with breakdowns and money |
+| GET | `/api/v1/internal/sweep` | `Bearer CRON_SECRET` | one sweeper pass, for the host's scheduler |
+| GET | `/media/{path}` | session | avatars and resumes by random UUID name (was public until FR-5.8) |
 
 `GET /api/v1/gigs` query params, all validated server-side by Pydantic:
 `page` (>=1, default 1), `page_size` (1..50, default 12), `q` (<=100 chars),
@@ -468,3 +485,65 @@ See the table in [PROJECT_PLAN.md](PROJECT_PLAN.md). Order: foundation ->
 signup -> login/session -> frontend auth -> end-to-end integration ->
 gig list + dashboard -> gig details -> audit. Each step runs its tests and
 reports failures honestly before the next step starts.
+
+## K. Ratings and reputation (Milestone 7)
+
+`ratings` (migration 0008): `contract_id`, `rater_id`, `ratee_id`, `score`
+(1 to 5), optional `comment`. Constraints: unique `(contract_id, rater_id)`, no
+self-rating, comment length. A BEFORE INSERT trigger refuses a rating unless the
+contract is RELEASED, REFUNDED or SPLIT and the pair is exactly its poster and
+worker; UPDATE, DELETE and TRUNCATE are refused, so a reputation cannot be moved
+by editing history. `rating_service.rate` locks the contract like every other
+contract action, and a stranger gets the same 404 as for a contract read.
+
+Reputation is derived, never stored (SRS: "recomputable from settled contracts").
+`rating_service.summaries` runs three grouped queries for any number of students
+(score counts by capacity, settled contracts as worker, settled contracts as
+poster), so the applicant list costs the same for one applicant or fifty.
+Capacity (worker or poster) is read from the contract each time.
+
+## L. Administration (Milestone 8)
+
+- **Audit log** (`audit_log`, migration 0009): actor (null for the system),
+  action, target type and id, JSON details; append-only by trigger.
+  `ledger_service.post` is the only path that writes ledger transactions, so it
+  is the one place that audits money (`LEDGER_<reason>`). Dispute rulings,
+  takedowns, role changes and reconciliation runs write their own entries. Every
+  entry is in the same transaction as its action.
+- **Takedowns**: `gigs` gains `takedown_reason`, `taken_down_by_id`,
+  `taken_down_at` (all or none, by CHECK) and the TAKEN_DOWN state. Only an OPEN
+  gig can be taken down. Its poster and administrators can still open it.
+- **Roles**: `admin_service.set_role` locks the user row; an administrator cannot
+  change their own role, so the last administrator cannot be removed.
+  `make_admin` is the bootstrap for the first one.
+- **Reconciliation** (`reconciliation_service`): every expected figure comes from
+  the contracts and every actual figure from the ledger: ledger sum, unbalanced
+  transactions, platform vs deposits, student money vs deposits, total held vs
+  live contracts, per-contract escrow, per-poster held accounts, one hold per
+  contract, settlements matching status, overdrawn accounts. The test suite
+  writes a balanced release behind the escrow service's back, which every
+  database rule accepts, and the report flags it.
+
+## M. Production deployment
+
+```
+Browser --same origin--> Vercel
+                          |-- static SPA (code/frontend/dist)
+                          |-- api/index.py (FastAPI, one Python function, sin1)
+                          |      /api/*, /media/*, /health*, /docs
+                          |-- Cron: GET /api/v1/internal/sweep (daily)
+                          v
+                    Neon PostgreSQL (sin1): all tables, including stored_files
+```
+
+- Same origin: the SPA is built with an empty `VITE_API_BASE_URL`, so the session
+  cookie (HttpOnly, Secure, SameSite=Lax) is first-party.
+- `DATABASE_POOL=null`: a connection per request through Neon's pooler, with
+  psycopg prepared statements off (transaction-mode pooling cannot keep them).
+- `STORAGE_BACKEND=database`: `object_store` and `storage_service` keep bytes in
+  `stored_files` (bucket `media` or `deliverables`). Same keys, signatures and
+  hashing as the disk backend; deliverables stay write-once and undeletable.
+- The sweeper cannot run as a thread, so `SWEEPER_ON_REQUEST` runs a throttled,
+  non-blocking pass from API requests, and Vercel Cron calls the internal sweep
+  endpoint as a backstop. Row locks make concurrent passes safe.
+

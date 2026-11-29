@@ -8,16 +8,87 @@ verified `@thapar.edu` accounts.
 | # | Milestone | Contents | Status |
 |---|-----------|----------|--------|
 | 1 | Auth + Dashboard | Signup, login, logout, session, protected dashboard, read-only gig browsing, gig details | **Done** |
-| 2 | Gig management | Gig posting, poster ownership rules, categories, profile files (avatar + resume) | **Done** (edit/delete and object storage still pending) |
-| 3 | Applications | Apply to a gig, poster accept/decline/complete, applied-gigs report | **Done** as applications; priced bids and withdrawal still pending |
+| 2 | Gig management | Gig posting, poster ownership rules, categories, profile files (avatar + resume), gig edit and withdrawal, object storage | **Done** (edit/withdraw FR-3.7 and storage FR-5.8 completed 2026-11-29) |
+| 3 | Applications | Apply to a gig, poster accept/decline, applied-gigs report, application withdrawal, priced bids and counter-offers | **Done** (withdrawal FR-4.8 and bids FR-4.9 completed 2026-11-29) |
 | 4 | Contracts | Awarded contract snapshots, participant access, status history and guarded transitions | **Done** |
-| 5 | Escrow + Ledger | Double-entry ledger, escrow hold/release, balances, idempotency | **Done** (hold on award, simulated top-ups; release/refund/split exist as services, wired to the API in M6) |
-| 6 | Delivery + Disputes | Deliverable upload, acceptance, dispute raise/resolve, Scheduler timeouts | **Done** (signed-URL storage on local disk; S3/MinIO is a later swap of one module) |
-| 7 | Ratings + Reputation | Post-contract ratings, reputation aggregation | Not started |
-| 8 | Admin + Reconciliation | Admin dispute resolution, ledger reconciliation reports, audit log | Not started |
+| 5 | Escrow + Ledger | Double-entry ledger, escrow hold/release, balances, idempotency | **Done** (hold on award, simulated top-ups; release/refund/split wired in M6) |
+| 6 | Delivery + Disputes | Deliverable upload, acceptance, dispute raise/resolve, Scheduler timeouts | **Done** (storage now local disk or the database; see Production deployment) |
+| 7 | Ratings + Reputation | Post-contract ratings, reputation aggregation | **Done** 2026-11-29 |
+| 8 | Admin + Reconciliation | Takedowns, ledger reconciliation reports, audited admin roles, audit log | **Done** 2026-11-29 |
 
-Milestones 7–8 remain future work. Ratings, reputation, takedowns, ledger
-reconciliation and the audit log are not represented as completed functionality.
+All eight milestones are implemented. The application is deployed on Vercel with
+a Neon PostgreSQL database; see "Production deployment" below. Still out of
+scope by decision: email ownership verification (FR-1.17, removed on request),
+real payments, rate limiting by network address (NFR-19), upload scanning
+(NFR-21), prohibited-category screening at posting time (FR-3.8) and full-text
+search (NFR-4).
+
+## Milestones 2 and 3 completion (2026-11-29)
+
+Implemented the parts the earlier passes left pending:
+
+1. FR-3.7: `PATCH /gigs/{id}` edits an open, unawarded gig with the same
+   validation as posting; `POST /gigs/{id}/withdraw` moves it to WITHDRAWN and
+   declines pending applicants. Both take the gig row lock, so neither races an
+   award.
+2. FR-4.8: `POST /applications/{id}/withdraw`; WITHDRAWN is terminal and only the
+   applicant can reach it.
+3. FR-4.9: an application may carry `bid_paise` (null = the posted budget). The
+   poster may send `counter_paise`; the applicant accepting it makes it their bid.
+   An award escrows the applicant's agreed price.
+
+Decision: a counter-offer binds only once the applicant accepts it. Until then an
+award pays the applicant's own price, so neither side is ever charged or paid an
+amount they did not agree to.
+
+## Milestone 7 scope (SRS FR-8.6, FR-8.7)
+
+1. `ratings` (migration 0008): score 1 to 5, optional comment, one per rater per
+   contract, no self-rating. A trigger accepts a rating only on a settled contract
+   (RELEASED, REFUNDED or SPLIT) and only between its poster and worker; ratings
+   are append-only.
+2. `POST /contracts/{id}/ratings` under the contract row lock.
+3. Reputation is never stored: `GET /users/{id}/reputation` recomputes it from
+   ratings joined to settled contracts on every read (overall and per capacity,
+   distribution, settled and paid-out counts, recent comments without the rater).
+   The applicant list carries each applicant's reputation.
+
+## Milestone 8 scope (SRS FR-8.8, FR-2.8, NFR-20)
+
+1. Takedowns: `POST /admin/gigs/{id}/takedown` with a reason; TAKEN_DOWN state,
+   pending applicants declined. Only open gigs: once awarded, the contract's
+   dispute route unwinds the escrow.
+2. Reconciliation: `POST /admin/reconciliation` compares ledger balances with what
+   the contracts require (ten checks, plus the mismatching contracts and held
+   accounts). Each run is audited, which is why it is a POST.
+3. Roles: administrators grant and revoke ADMIN from Admin > Users; nobody can
+   change their own role, so the last administrator cannot be removed.
+   `make_admin` only bootstraps the first administrator (or `--force`) and is
+   audited.
+4. `audit_log` (migration 0009), append-only by trigger. Every ledger transaction,
+   dispute ruling, takedown, role change and reconciliation run writes an entry in
+   the same database transaction.
+5. Platform statistics: `GET /stats` (any signed-in student; the registered-user
+   count and other live totals, shown on the gigs board) and `GET /admin/stats`.
+
+## Production deployment (2026-11-29)
+
+- Vercel project `campusgig` (team1-cefb), production URL
+  https://campusgig-jade.vercel.app. The SPA is the static output; FastAPI runs
+  as one Python function (`api/index.py`) in `sin1`, reached through rewrites for
+  `/api`, `/media`, `/health` and the API docs, on the same origin as the SPA.
+- Database: Neon PostgreSQL (free plan, `sin1`) from the Vercel Marketplace.
+  Vercel injects `DATABASE_URL` (pooled, used by the app with `DATABASE_POOL=null`)
+  and `DATABASE_URL_UNPOOLED` (used for migrations).
+- Files: `STORAGE_BACKEND=database` keeps uploads in `stored_files` (migration
+  0010), so they survive redeploys. Vercel caps a request at 4.5 MB, so production
+  sets `MAX_RESUME_BYTES` and `MAX_DELIVERABLE_BYTES` to 4 MB.
+- Sweeper: no background thread on serverless. `SWEEPER_ON_REQUEST=true` runs a
+  throttled pass from API requests, and Vercel Cron calls
+  `/api/v1/internal/sweep` daily with `CRON_SECRET` as a backstop (Hobby plans
+  allow one cron run a day).
+- Release steps: `alembic upgrade head` against `DATABASE_URL_UNPOOLED`, then
+  `vercel deploy --prod`.
 
 ## Milestone 5 scope
 

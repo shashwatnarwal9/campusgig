@@ -28,7 +28,8 @@ def database_storage(monkeypatch):
 
 def stored(db, bucket: str) -> int:
     db.expire_all()
-    return db.scalar(select(func.count()).select_from(StoredFile).where(StoredFile.bucket == bucket))
+    query = select(func.count()).select_from(StoredFile).where(StoredFile.bucket == bucket)
+    return db.scalar(query)
 
 
 # --- media is served to signed-in users only -------------------------------------------

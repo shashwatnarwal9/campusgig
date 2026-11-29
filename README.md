@@ -3,7 +3,8 @@
 A university-only gig marketplace for Thapar Institute. Only verified
 `@thapar.edu` accounts can register and use the platform.
 
-**Status: Milestones 1–6 implemented.**
+**Status: Milestones 1–8 implemented and deployed.**
+Live at **https://campusgig-jade.vercel.app** (Vercel + Neon PostgreSQL).
 See [PROJECT_PLAN.md](docs/PROJECT_PLAN.md) for milestones and
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
@@ -19,11 +20,12 @@ dispute queue for administrators:
 
 | Page | What it does |
 |---|---|
-| **Gigs** (`/gigs`) | Browse open gigs with search, category, budget and deadline filters, sorting and pagination. A floating **+** button posts a gig: title, scope, category, pay, expected duration and deadline. |
+| **Gigs** (`/gigs`) | Live platform figures (registered students, open gigs, completed contracts, average rating), then open gigs with search, category, budget and deadline filters, sorting and pagination. **Post a gig**: title, scope, category, pay, expected duration and deadline. |
 | **My Gigs** (`/my-gigs`) | Gigs you posted, in any state, with pagination. |
 | **Applied** (`/applied`) | Every gig you applied for, filterable by status, with report cards for earned value, work in progress, total applications and replies pending. |
 | **Contracts** (`/contracts`) | Contracts where you are the poster or the worker: frozen terms, status history and the amount held in escrow. |
 | **Wallet** (`/wallet`) | Available and escrowed balances, a ledger statement, and simulated top-ups. |
+| **Admin** (`/admin`) | Administrators only: platform statistics, ledger reconciliation, users and roles (`/admin/users`) and the audit log (`/admin/audit`). |
 | **Disputes** (`/admin/disputes`) | Administrators only: the dispute queue, each case's evidence timeline, and the ruling form. |
 | **Profile** (`/profile`) | Profile picture, resume (PDF), a short description, and the read-only details captured at signup. |
 
@@ -62,17 +64,34 @@ The poster's old "Mark complete" button is gone: an application now becomes
 COMPLETED when its contract pays the worker, and the Applied page's "earned"
 figure is what escrow actually paid out.
 
-Administrators cannot be created through signup. Promote an existing account
-with `python -m app.scripts.make_admin someone@thapar.edu` (from `code/backend`).
-The sweeper runs inside the API process; `python -m app.jobs.sweeper --once`
-runs a single pass by hand.
+Milestones 2 and 3 are now complete too: a poster can **edit or withdraw** a gig
+until it is awarded, an applicant can **withdraw** a pending application, and an
+applicant can **bid** their own price; the poster can **counter-offer**, and the
+award escrows whatever price the applicant agreed to.
+
+Milestone 7 adds **ratings and reputation**: once a contract settles, each party
+rates the other once (1 to 5, optional comment). Reputation is recomputed from
+settled contracts every time it is shown: on the applicant list, beside a gig's
+poster, and on your profile.
+
+Milestone 8 adds **administration**: taking down a prohibited open gig, a ledger
+**reconciliation report** that checks every balance against what the contracts
+require, granting and revoking administrator from Admin > Users, and an
+append-only **audit log** of every money movement and administrative action.
+
+Administrators cannot be created through signup. The first one is bootstrapped
+with `python -m app.scripts.make_admin someone@thapar.edu` (from `code/backend`);
+after that the script refuses (unless `--force`) and administrators manage roles
+from Admin > Users, so every change is made by an administrator and audited.
+Locally the sweeper runs inside the API process; `python -m app.jobs.sweeper
+--once` runs a single pass by hand.
 
 **No real money moves.** There is no payment gateway: "Add funds" is a simulated
 top-up from the platform account, and the ledger records value only.
 
-Not included yet: bidding and counter-offers, ratings, reputation, takedowns,
-ledger reconciliation reports, the audit log, upload scanning, and real
-payments.
+Not included: email ownership verification (removed on request; the domain
+check is the access control), real payments, upload scanning, and per-IP rate
+limiting.
 
 ## Stack
 
@@ -196,9 +215,39 @@ Full list with placeholder values lives in `code/backend/.env.example` and
 | `MAX_DELIVERABLE_BYTES`, `SIGNED_URL_TTL_SECONDS` | backend | Deliverable size cap (25 MB) and signed-link lifetime (300 s) |
 | `CONFIRMATION_WINDOW_HOURS`, `MAX_REVISIONS` | backend | Review window before automatic release (72 h) and revision limit (2) |
 | `SWEEPER_ENABLED`, `SWEEPER_INTERVAL_SECONDS` | backend | Background timeout sweeper (on, every 60 s) |
+| `SWEEPER_ON_REQUEST`, `CRON_SECRET` | backend | Serverless: sweep from requests at most once per interval; bearer secret for `/api/v1/internal/sweep` |
+| `STORAGE_BACKEND` | backend | `local` (disk, default) or `database` (`stored_files`, for serverless) |
+| `DATABASE_POOL` | backend | `default`, or `null` for a connection per request behind a pooler |
 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MINUTES` | backend | Login lockout policy |
-| `VITE_API_BASE_URL` | frontend | Backend base URL, no trailing slash |
+| `VITE_API_BASE_URL` | frontend | Backend base URL, no trailing slash; empty means same origin (production) |
 | `TEST_DATABASE_URL` | backend | Optional. Overrides the `<db>_test` default used by pytest |
+
+## Deployment (Vercel + Neon)
+
+Production runs at https://campusgig-jade.vercel.app from the Vercel project
+`campusgig`. `vercel.json` builds the SPA and serves the FastAPI app as one
+Python function (`api/index.py`) on the same origin, for `/api/*`, `/media/*`,
+`/health` and `/docs`. The database is Neon PostgreSQL from the Vercel
+Marketplace, which injects `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED`.
+
+Production environment (set in Vercel, never committed): `ENVIRONMENT=production`,
+`AUTH_SECRET`, `CRON_SECRET`, `FRONTEND_URL`, `STORAGE_BACKEND=database`,
+`DATABASE_POOL=null`, `SWEEPER_ENABLED=false`, `SWEEPER_ON_REQUEST=true`,
+`MAX_RESUME_BYTES=4194304`, `MAX_DELIVERABLE_BYTES=4194304` (Vercel caps a request
+body at 4.5 MB).
+
+To release:
+
+```bash
+vercel env pull .env.production.local --environment production   # gitignored
+cd code/backend
+DATABASE_URL=<DATABASE_URL_UNPOOLED from Neon> python -m alembic upgrade head
+cd ../.. && vercel deploy --prod
+```
+
+Uploaded files live in the database (`stored_files`), so they survive restarts
+and redeploys. Vercel Cron calls `/api/v1/internal/sweep` daily and API requests
+run a throttled sweep, since serverless functions cannot keep a background thread.
 
 ## Repository layout
 
