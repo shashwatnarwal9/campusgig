@@ -6,6 +6,8 @@ interface NavItem {
   icon: ReactNode;
   /** Shown to administrators only. */
   adminOnly?: boolean;
+  /** Active only on this exact path, not on the paths under it. */
+  end?: boolean;
 }
 
 /** Inline strokes rather than an icon package: four glyphs is not a dependency. */
@@ -78,6 +80,18 @@ export const NAV_ITEMS: NavItem[] = [
       <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}>
         <circle cx="12" cy="8.5" r="3.75" />
         <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      </svg>
+    ),
+  },
+  {
+    to: '/admin',
+    label: 'Admin',
+    adminOnly: true,
+    end: true,
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}>
+        <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z" />
+        <path d="m9 12 2 2 4-4" />
       </svg>
     ),
   },

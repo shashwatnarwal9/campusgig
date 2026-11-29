@@ -7,6 +7,7 @@ from app.api.v1 import (
     contracts,
     gigs,
     profile,
+    stats,
     storage,
     users,
     wallet,
@@ -22,6 +23,7 @@ api_router.include_router(wallet.router)
 api_router.include_router(profile.router)
 api_router.include_router(storage.router)
 api_router.include_router(users.router)
+api_router.include_router(stats.router)
 api_router.include_router(admin.router)
 
 __all__ = ["api_router"]

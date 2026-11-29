@@ -1,4 +1,5 @@
 from app.models.application import Application, ApplicationStatus
+from app.models.audit import AuditAction, AuditEntry
 from app.models.contract import Contract, ContractStatus, ContractStatusHistory
 from app.models.delivery import Deliverable, Dispute, DisputeOutcome
 from app.models.gig import Gig, GigCategory, GigState
@@ -19,6 +20,8 @@ __all__ = [
     "AccountKind",
     "Application",
     "ApplicationStatus",
+    "AuditAction",
+    "AuditEntry",
     "Contract",
     "ContractStatus",
     "ContractStatusHistory",

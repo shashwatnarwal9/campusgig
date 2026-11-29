@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ApplicantList } from '../components/applications/ApplicantList';
 import { ApplyPanel } from '../components/applications/ApplyPanel';
 import { ManageGigCard } from '../components/gigs/ManageGigCard';
+import { TakedownCard } from '../components/gigs/TakedownCard';
 import { ReputationPanel } from '../components/reputation/ReputationPanel';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -101,6 +102,7 @@ export function GigDetailsPage() {
   }
 
   const isMine = user?.id === gig.poster.id;
+  const isAdmin = user?.role === 'ADMIN';
 
   return (
     <motion.article
@@ -127,6 +129,14 @@ export function GigDetailsPage() {
         </p>
       </header>
 
+      {gig.state === 'TAKEN_DOWN' ? (
+        <Alert tone="error">
+          An administrator took this gig down
+          {gig.taken_down_at ? ` on ${formatDate(gig.taken_down_at)}` : ''}:{' '}
+          {gig.takedown_reason ?? 'it breaks the platform rules.'}
+        </Alert>
+      ) : null}
+
       <div className="gig-details__body">
         <div className="gig-details__left">
           <section className="gig-details__scope">
@@ -143,6 +153,7 @@ export function GigDetailsPage() {
 
         <aside className="gig-details__aside">
           {isMine ? <ManageGigCard gig={gig} onChange={setGig} /> : null}
+          {isAdmin && !isMine ? <TakedownCard gig={gig} onChange={setGig} /> : null}
           <div className="summary-card">
             <h2 className="summary-card__title">Summary</h2>
             <dl className="summary-card__list">
@@ -196,7 +207,7 @@ export function GigDetailsPage() {
             </div>
           )}
 
-          {isMine ? null : <ApplyPanel gig={gig} />}
+          {isMine || (isAdmin && gig.state !== 'OPEN') ? null : <ApplyPanel gig={gig} />}
         </aside>
       </div>
     </motion.article>

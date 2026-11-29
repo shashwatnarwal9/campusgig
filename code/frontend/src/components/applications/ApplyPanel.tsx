@@ -49,7 +49,9 @@ export function ApplyPanel({ gig }: { gig: GigDetail }) {
         <p className="field__hint">
           {gig.state === 'WITHDRAWN'
             ? 'The poster withdrew this gig. It is no longer taking applications.'
-            : 'This gig is closed and is no longer taking applications.'}
+            : gig.state === 'TAKEN_DOWN'
+              ? 'An administrator took this gig down. It is no longer taking applications.'
+              : 'This gig is closed and is no longer taking applications.'}
         </p>
       </div>
     );

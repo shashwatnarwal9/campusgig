@@ -1,8 +1,11 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { AppLayout } from '../layouts/AppLayout';
+import { AdminAuditPage } from '../pages/AdminAuditPage';
 import { AdminDisputePage } from '../pages/AdminDisputePage';
 import { AdminDisputesPage } from '../pages/AdminDisputesPage';
+import { AdminOverviewPage } from '../pages/AdminOverviewPage';
+import { AdminUsersPage } from '../pages/AdminUsersPage';
 import { AppliedGigsPage } from '../pages/AppliedGigsPage';
 import { ContractDetailsPage } from '../pages/ContractDetailsPage';
 import { ContractsPage } from '../pages/ContractsPage';
@@ -41,6 +44,9 @@ export function AppRoutes() {
           <Route path="/wallet" element={<WalletPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<AdminOverviewPage />} />
+            <Route path="/admin/users" element={<AdminUsersPage />} />
+            <Route path="/admin/audit" element={<AdminAuditPage />} />
             <Route path="/admin/disputes" element={<AdminDisputesPage />} />
             <Route path="/admin/disputes/:disputeId" element={<AdminDisputePage />} />
           </Route>

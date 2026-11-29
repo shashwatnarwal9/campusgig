@@ -149,6 +149,18 @@ describe('protected route', () => {
       if (url.includes('/gigs')) {
         return json(200, { items: [], page: 1, page_size: 12, total: 0, total_pages: 1 });
       }
+      if (url.includes('/stats')) {
+        return json(200, {
+          registered_users: 1,
+          new_users_7d: 1,
+          open_gigs: 0,
+          gigs_posted: 0,
+          contracts_live: 0,
+          contracts_completed: 0,
+          ratings: 0,
+          average_rating: null,
+        });
+      }
       return unauthenticated();
     });
 

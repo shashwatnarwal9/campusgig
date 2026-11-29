@@ -36,12 +36,14 @@ class GigState(enum.StrEnum):
     """Only OPEN gigs are listed or take applications.
 
     CLOSED: awarded (a contract exists). WITHDRAWN: the poster pulled it before
-    awarding it (FR-3.7).
+    awarding it (FR-3.7). TAKEN_DOWN: an administrator removed it as prohibited
+    (FR-8.8).
     """
 
     OPEN = "OPEN"
     CLOSED = "CLOSED"
     WITHDRAWN = "WITHDRAWN"
+    TAKEN_DOWN = "TAKEN_DOWN"
 
 
 class Gig(Base, TimestampMixin):
@@ -66,7 +68,14 @@ class Gig(Base, TimestampMixin):
         Enum(GigState, name="gig_state"), nullable=False, server_default=GigState.OPEN.value
     )
 
-    poster: Mapped[User] = relationship(User, lazy="joined")
+    # Recorded together when an administrator takes the gig down (FR-8.8).
+    takedown_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    taken_down_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    taken_down_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    poster: Mapped[User] = relationship(User, foreign_keys=[poster_id], lazy="joined")
 
     @property
     def short_description(self) -> str:
@@ -81,6 +90,11 @@ class Gig(Base, TimestampMixin):
         CheckConstraint(
             "duration_days IS NULL OR duration_days BETWEEN 1 AND 365",
             name="ck_gigs_duration_range",
+        ),
+        CheckConstraint(
+            "(taken_down_at IS NULL) = (taken_down_by_id IS NULL) "
+            "AND (taken_down_at IS NULL) = (takedown_reason IS NULL)",
+            name="ck_gigs_takedown_complete",
         ),
         Index("ix_gigs_state_created_at", "state", text("created_at DESC")),
         Index("ix_gigs_category", "category"),

@@ -12,9 +12,10 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.models.audit import AuditAction
 from app.models.ledger import AccountKind, LedgerEntry, LedgerReason, LedgerTransaction
 from app.models.user import User
-from app.repositories import ledger_repo
+from app.repositories import audit_repo, ledger_repo
 from app.services.gig_service import MAX_PAGE_SIZE
 
 
@@ -32,8 +33,43 @@ def post(
         raise ValueError("Ledger amounts must be non-zero whole paise.")
     if sum(amount for _, amount in entries) != 0:
         raise ValueError("A ledger transaction must sum to zero.")
-    return ledger_repo.create_transaction(
+    transaction = ledger_repo.create_transaction(
         db, reason=reason, entries=entries, contract_id=contract_id, actor_id=actor_id
+    )
+    _audit(db, transaction, entries)
+    return transaction
+
+
+def _audit(
+    db: Session, transaction: LedgerTransaction, entries: list[tuple[uuid.UUID, int]]
+) -> None:
+    """Every money movement passes through `post`, so this is the one place
+    that writes its audit entry (NFR-20), in the same transaction."""
+    accounts = ledger_repo.describe_accounts(db, [account_id for account_id, _ in entries])
+    audit_repo.record(
+        db,
+        action=AuditAction(f"LEDGER_{transaction.reason.value}"),
+        target_type="ledger_transaction",
+        target_id=transaction.id,
+        actor_id=transaction.actor_id,
+        details={
+            "reason": transaction.reason.value,
+            "contract_id": str(transaction.contract_id) if transaction.contract_id else None,
+            "amount_paise": sum(amount for _, amount in entries if amount > 0),
+            "entries": [
+                {
+                    "account_id": str(account_id),
+                    "kind": accounts[account_id].kind.value,
+                    "owner_id": (
+                        str(accounts[account_id].owner_id)
+                        if accounts[account_id].owner_id
+                        else None
+                    ),
+                    "amount_paise": amount,
+                }
+                for account_id, amount in entries
+            ],
+        },
     )
 
 

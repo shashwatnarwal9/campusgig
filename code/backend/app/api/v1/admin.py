@@ -6,6 +6,15 @@ from fastapi import APIRouter, Query
 from app.api.deps import AdminUser, DbSession, IdempotencyKey
 from app.api.v1.contracts import contract_detail
 from app.models.delivery import Dispute
+from app.models.user import UserRole
+from app.schemas.admin import (
+    AdminOverview,
+    AdminUserOut,
+    AuditEntryOut,
+    ReconciliationReport,
+    RoleUpdate,
+    TakedownRequest,
+)
 from app.schemas.common import Page
 from app.schemas.contract import DeliverableOut, DisputeOut
 from app.schemas.dispute import (
@@ -15,8 +24,16 @@ from app.schemas.dispute import (
     EvidenceFile,
     TimelineEvent,
 )
+from app.schemas.gig import GigDetail
 from app.schemas.user import PosterPublic
-from app.services import dispute_service, idempotency_service, object_store
+from app.services import (
+    admin_service,
+    dispute_service,
+    idempotency_service,
+    object_store,
+    reconciliation_service,
+    stats_service,
+)
 from app.services.gig_service import MAX_PAGE_SIZE
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -152,3 +169,75 @@ def resolve_dispute(
         payload=payload.model_dump(mode="json"),
         operation=operation,
     )
+
+
+# --- Milestone 8: takedowns, roles, audit log, reconciliation, statistics -----------
+
+
+@router.post("/gigs/{gig_id}/takedown", response_model=GigDetail)
+def take_down_gig(gig_id: uuid.UUID, payload: TakedownRequest, db: DbSession, admin: AdminUser):
+    """Remove a prohibited open gig from the board (FR-8.8). Audited."""
+    return admin_service.take_down_gig(db, gig_id, admin, payload.reason)
+
+
+@router.get("/users", response_model=Page[AdminUserOut])
+def list_users(
+    db: DbSession,
+    _admin: AdminUser,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    role: UserRole | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
+):
+    items, total, total_pages = admin_service.list_users(
+        db, q=q, role=role, page=page, page_size=page_size
+    )
+    return Page[AdminUserOut](
+        items=[AdminUserOut.model_validate(user) for user in items],
+        page=page,
+        page_size=page_size,
+        total=total,
+        total_pages=total_pages,
+    )
+
+
+@router.post("/users/{user_id}/role", response_model=AdminUserOut)
+def set_role(user_id: uuid.UUID, payload: RoleUpdate, db: DbSession, admin: AdminUser):
+    """Grant or revoke administrator (FR-2.8). Only an administrator, never on themselves."""
+    return admin_service.set_role(db, user_id, admin, payload.role)
+
+
+@router.get("/audit", response_model=Page[AuditEntryOut])
+def audit_log(
+    db: DbSession,
+    _admin: AdminUser,
+    group: Literal["money", "admin"] | None = None,
+    action: Annotated[str | None, Query(pattern=r"^[A-Z_]{3,64}$")] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 25,
+):
+    """Read-only. Nothing in the API, administrators included, can change an entry."""
+    items, total, total_pages = admin_service.audit_log(
+        db, group=group, action=action, page=page, page_size=page_size
+    )
+    return Page[AuditEntryOut](
+        items=[AuditEntryOut.model_validate(entry) for entry in items],
+        page=page,
+        page_size=page_size,
+        total=total,
+        total_pages=total_pages,
+    )
+
+
+@router.post("/reconciliation", response_model=ReconciliationReport)
+def run_reconciliation(db: DbSession, admin: AdminUser):
+    """Compare ledger balances against what the contracts require (FR-8.8).
+
+    A POST because each run is recorded in the audit log; GETs never write.
+    """
+    return reconciliation_service.run(db, admin)
+
+
+@router.get("/stats", response_model=AdminOverview)
+def overview(db: DbSession, _admin: AdminUser):
+    return stats_service.admin_overview(db)

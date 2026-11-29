@@ -77,6 +77,7 @@ export function Sidebar({ collapsed, onToggle, onPost }: SidebarProps) {
           <NavLink
             key={item.to}
             to={item.to}
+            end={item.end}
             title={collapsed ? item.label : undefined}
             className={({ isActive }) => `side-link${isActive ? ' side-link--active' : ''}`}
           >

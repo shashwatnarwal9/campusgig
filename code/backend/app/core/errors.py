@@ -242,3 +242,16 @@ class NoCounterOffer(DomainError):
     code = "no_counter_offer"
     message = "There is no counter-offer on this application to accept."
 
+
+class GigCannotBeTakenDown(DomainError):
+    status_code = 409
+    code = "gig_cannot_be_taken_down"
+    message = (
+        "Only an open gig can be taken down. An awarded gig is settled through its contract."
+    )
+
+
+class CannotChangeOwnRole(DomainError):
+    status_code = 409
+    code = "cannot_change_own_role"
+    message = "Administrators cannot change their own role. Ask another administrator."

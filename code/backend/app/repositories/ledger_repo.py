@@ -32,6 +32,13 @@ def get_user_account(
     return db.scalars(query).one()
 
 
+def describe_accounts(db: Session, account_ids: list[uuid.UUID]) -> dict[uuid.UUID, Account]:
+    return {
+        account.id: account
+        for account in db.scalars(select(Account).where(Account.id.in_(account_ids))).all()
+    }
+
+
 def find_user_account(db: Session, user_id: uuid.UUID, kind: AccountKind) -> Account | None:
     """Read-only lookup, for GET requests that must not write."""
     return db.scalar(select(Account).where(Account.owner_id == user_id, Account.kind == kind))

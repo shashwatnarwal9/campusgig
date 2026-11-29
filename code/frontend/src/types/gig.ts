@@ -11,8 +11,8 @@ export const GIG_CATEGORIES = [
 
 export type GigCategory = (typeof GIG_CATEGORIES)[number];
 
-/** CLOSED: awarded. WITHDRAWN: pulled by its poster. */
-export type GigState = 'OPEN' | 'CLOSED' | 'WITHDRAWN';
+/** CLOSED: awarded. WITHDRAWN: pulled by its poster. TAKEN_DOWN: removed by an administrator. */
+export type GigState = 'OPEN' | 'CLOSED' | 'WITHDRAWN' | 'TAKEN_DOWN';
 
 export type GigSort = 'newest' | 'deadline' | 'budget_asc' | 'budget_desc';
 
@@ -48,6 +48,9 @@ export interface GigDetail {
   created_at: string;
   updated_at: string;
   poster: Poster;
+  /** Set when an administrator took the gig down. */
+  takedown_reason?: string | null;
+  taken_down_at?: string | null;
 }
 
 /** Only the fields sent are changed; duration may be cleared with null. */

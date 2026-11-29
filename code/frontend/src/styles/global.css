@@ -974,7 +974,11 @@ select.field__input {
   bottom: 0;
   z-index: 30;
   display: flex;
-  justify-content: space-around;
+  justify-content: space-between;
+  gap: 2px;
+  /* Six to eight destinations do not fit a 360px phone; scroll rather than overflow. */
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
@@ -983,9 +987,11 @@ select.field__input {
 
 .tabbar__link {
   display: grid;
+  flex: 1 0 auto;
   justify-items: center;
   gap: 3px;
-  padding: 6px 14px;
+  padding: 6px 10px;
+  white-space: nowrap;
   border-radius: 12px;
   font-size: 11.5px;
   font-weight: 600;
@@ -2441,4 +2447,102 @@ select.field__input {
 
 .rating-stars {
   color: #f5b301;
+}
+
+.tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ======================================================================== */
+/*  ADMINISTRATION                                                          */
+/* ======================================================================== */
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+
+.admin-search {
+  display: flex;
+  gap: 10px;
+}
+
+.admin-search .field__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-row {
+  align-items: center;
+}
+
+.user-row strong .tag {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.reconciliation {
+  display: grid;
+  gap: 16px;
+}
+
+.reconciliation__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reconciliation__subhead {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.data-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.data-table th {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  background: var(--paper);
+}
+
+.data-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table td:nth-child(2),
+.data-table td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.data-table__row--bad td {
+  background: var(--danger-tint);
+}
+
+.stat-row--platform {
+  margin-top: -8px;
 }

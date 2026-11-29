@@ -36,6 +36,8 @@ export function AppLayout() {
   };
 
   const initials = (user?.roll_no ?? 'CG').slice(-2);
+  // The tab bar is the phone-width sidebar, so it hides the same admin-only items.
+  const tabs = NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === 'ADMIN');
 
   return (
     <div className="app-shell">
@@ -126,10 +128,11 @@ export function AppLayout() {
 
       {/* Below the sidebar breakpoint the same destinations become a tab bar. */}
       <nav className="tabbar" aria-label="Main">
-        {NAV_ITEMS.map((item) => (
+        {tabs.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
+            end={item.end}
             className={({ isActive }) => `tabbar__link${isActive ? ' tabbar__link--active' : ''}`}
           >
             <span aria-hidden="true">{item.icon}</span>

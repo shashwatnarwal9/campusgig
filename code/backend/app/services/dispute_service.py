@@ -12,9 +12,10 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.core.errors import AdminIsParty, DisputeNotFound, InvalidSplit
+from app.models.audit import AuditAction
 from app.models.delivery import Dispute, DisputeOutcome
 from app.models.user import User
-from app.repositories import contract_repo, delivery_repo
+from app.repositories import audit_repo, contract_repo, delivery_repo
 from app.services import contract_service, escrow_service
 from app.services.contract_service import Trigger
 from app.services.gig_service import MAX_PAGE_SIZE
@@ -83,6 +84,20 @@ def resolve(
     dispute.resolution_note = note
     dispute.resolved_by_id = admin.id
     dispute.resolved_at = datetime.now(UTC)
+    audit_repo.record(
+        db,
+        action=AuditAction.DISPUTE_RESOLVED,
+        target_type="dispute",
+        target_id=dispute.id,
+        actor_id=admin.id,
+        details={
+            "contract_id": str(contract.id),
+            "outcome": outcome.value,
+            "worker_share_paise": worker_share_paise,
+            "amount_paise": contract.amount_paise,
+            "note": note,
+        },
+    )
     db.flush()
     db.expire(dispute)
     contract_service.reload(db, contract)

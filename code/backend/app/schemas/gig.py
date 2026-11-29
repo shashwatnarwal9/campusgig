@@ -40,6 +40,10 @@ class GigDetail(BaseModel):
     created_at: datetime
     updated_at: datetime
     poster: PosterPublic
+    # Set when an administrator took the gig down; only its poster and
+    # administrators can still open a gig in that state.
+    takedown_reason: str | None = None
+    taken_down_at: datetime | None = None
 
 
 def _future(value: datetime) -> datetime:

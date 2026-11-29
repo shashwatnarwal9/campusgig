@@ -7,6 +7,7 @@ import { FilterControls } from '../components/gigs/FilterControls';
 import { GigCard } from '../components/gigs/GigCard';
 import { Pagination } from '../components/gigs/Pagination';
 import { PostGigDialog } from '../components/gigs/PostGigDialog';
+import { PlatformStatsStrip } from '../components/stats/PlatformStatsStrip';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
@@ -93,6 +94,8 @@ export function GigsPage() {
           </span>
         ) : null}
       </header>
+
+      <PlatformStatsStrip />
 
       <CategoryStrip
         active={(filters.category ?? '') as GigCategory | ''}
