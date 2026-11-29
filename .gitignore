@@ -23,3 +23,6 @@ deliverables/
 
 # Vercel CLI project link
 .vercel/
+# Written by the Vercel CLI (OIDC token, pulled env). Never committed.
+.env.local
+.env*.local

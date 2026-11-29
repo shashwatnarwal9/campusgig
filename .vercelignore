@@ -11,6 +11,9 @@ code/backend/tests/_media
 code/backend/tests/_deliverables
 **/.env
 docs/audit_reports.zip
-*.pdf
-backend/
-frontend/
+/*.pdf
+/project-proposal/
+/project-report-final/
+# Stale top-level folders from the pre-restructure layout (anchored: code/* must ship).
+/backend/
+/frontend/
