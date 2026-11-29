@@ -9,6 +9,7 @@ import { useProfile } from '../hooks/useProfile';
 import { formatDate } from '../lib/format';
 import { errorMessage, mediaUrl } from '../services/apiClient';
 import { profileApi } from '../services/profileApi';
+import { ReputationPanel } from '../components/reputation/ReputationPanel';
 
 const MAX_BIO = 1000;
 
@@ -241,6 +242,15 @@ export function ProfilePage() {
               {resume ? 'Replace resume' : 'Upload resume'}
             </Button>
             <p className="field__hint">PDF only. Up to 5 MB.</p>
+          </motion.section>
+
+          <motion.section
+            className="panel"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: 0.15 }}
+          >
+            <ReputationPanel userId={profile.id} title="Your reputation" />
           </motion.section>
         </div>
       </div>

@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from app.models.contract import ContractStatus
 from app.models.delivery import DisputeOutcome
 from app.models.gig import GigCategory
+from app.schemas.rating import RatingOut
 from app.schemas.user import PosterPublic
 
 
@@ -82,6 +83,8 @@ class ContractDetail(ContractSummary):
     history: list[ContractHistoryItem]
     deliverables: list[DeliverableOut]
     dispute: DisputeOut | None
+    # Each party's rating of the other, once the contract has settled (FR-8.6).
+    ratings: list[RatingOut] = []
     max_revisions: int = 0
     # What is still in escrow for this contract, from the ledger.
     escrow_held_paise: int = 0

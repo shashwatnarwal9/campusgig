@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.application import ApplicationStatus
 from app.schemas.gig import GigSummary
+from app.schemas.rating import ReputationSummary
 from app.schemas.user import PosterPublic
 
 # Same ceiling as a gig budget (Rs 10,00,000), in whole paise.
@@ -58,6 +59,8 @@ class GigApplicant(BaseModel):
     offer_paise: int
     created_at: datetime
     applicant: PosterPublic
+    # The applicant's track record, so the poster can choose (FR-8.7).
+    reputation: ReputationSummary | None = None
 
 
 class ApplicationSummary(BaseModel):

@@ -10,7 +10,8 @@ from app.models.gig import GigCategory
 from app.schemas.application import ApplicationCreate, GigApplicant, MyApplication
 from app.schemas.common import Page
 from app.schemas.gig import GigCreate, GigDetail, GigSummary, GigUpdate
-from app.services import application_service, gig_service
+from app.schemas.rating import reputation_out
+from app.services import application_service, gig_service, rating_service
 
 router = APIRouter(prefix="/gigs", tags=["gigs"])
 
@@ -103,5 +104,12 @@ def apply_to_gig(
 
 @router.get("/{gig_id}/applications", response_model=list[GigApplicant])
 def gig_applications(gig_id: uuid.UUID, db: DbSession, current_user: CurrentUser):
-    """Poster-only: who applied to my gig."""
-    return application_service.list_for_my_gig(db, gig_id, current_user)
+    """Poster-only: who applied to my gig, each with their recomputed reputation."""
+    applications = application_service.list_for_my_gig(db, gig_id, current_user)
+    reputations = rating_service.summaries(db, [item.applicant_id for item in applications])
+    result = []
+    for application in applications:
+        applicant = GigApplicant.model_validate(application)
+        applicant.reputation = reputation_out(reputations[application.applicant_id])
+        result.append(applicant)
+    return result

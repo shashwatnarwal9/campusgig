@@ -5,6 +5,7 @@ import { ContractActions } from '../components/contracts/ContractActions';
 import { ContractStatusPill } from '../components/contracts/ContractStatusPill';
 import { DeliverableList } from '../components/contracts/DeliverableList';
 import { DisputeCard } from '../components/contracts/DisputeCard';
+import { RatingPanel } from '../components/contracts/RatingPanel';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
@@ -76,6 +77,8 @@ export function ContractDetailsPage() {
     );
   }
 
+  // Optional on the wire: an idempotent replay may return a body stored before ratings existed.
+  const ratings = contract.ratings ?? [];
   const role =
     user?.id === contract.poster.id ? 'poster' : user?.id === contract.worker.id ? 'worker' : null;
 
@@ -106,6 +109,27 @@ export function ContractDetailsPage() {
             <h2>Deliverables</h2>
             <DeliverableList contractId={contract.id} deliverables={contract.deliverables} />
           </section>
+          {ratings.length > 0 ? (
+            <section className="gig-details__scope">
+              <h2>Ratings</h2>
+              <ul className="rating-list">
+                {ratings.map((rating) => (
+                  <li className="deliverable-row" key={rating.id}>
+                    <div className="deliverable-row__main">
+                      <strong>
+                        {rating.rater.roll_no} rated {rating.ratee.roll_no}{' '}
+                        <span className="rating-stars">{'★'.repeat(rating.score)}</span>
+                      </strong>
+                      {rating.comment ? (
+                        <p className="deliverable-row__note">{rating.comment}</p>
+                      ) : null}
+                    </div>
+                    <span className="field__hint">{formatPostedAgo(rating.created_at)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section className="gig-details__scope">
             <h2>Status history</h2>
             <ol className="contract-history">
@@ -128,6 +152,9 @@ export function ContractDetailsPage() {
         </div>
         <aside className="gig-details__aside">
           {role ? <ContractActions contract={contract} role={role} onChange={setContract} /> : null}
+          {role && user ? (
+            <RatingPanel contract={contract} userId={user.id} onChange={setContract} />
+          ) : null}
           <div className="summary-card">
             <h2 className="summary-card__title">Agreement</h2>
             <dl className="summary-card__list">

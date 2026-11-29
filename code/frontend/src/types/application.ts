@@ -1,4 +1,5 @@
 import type { GigSummary, Poster } from './gig';
+import type { Rating, ReputationSummary } from './reputation';
 
 export const APPLICATION_STATUSES = [
   'APPLIED',
@@ -34,6 +35,7 @@ export interface GigApplicant {
   offer_paise: number;
   created_at: string;
   applicant: Poster;
+  reputation: ReputationSummary | null;
 }
 
 export interface ApplicationSummary {
@@ -143,6 +145,8 @@ export interface ContractDetail extends ContractSummary {
   history: ContractHistoryItem[];
   deliverables: Deliverable[];
   dispute: Dispute | null;
+  /** Each party's rating of the other, once settled. Absent in bodies stored before M7. */
+  ratings?: Rating[];
   max_revisions: number;
   /** Still held in escrow for this contract, read from the ledger. */
   escrow_held_paise: number;

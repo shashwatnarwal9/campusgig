@@ -68,6 +68,7 @@ from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 
 TABLES = (
+    "ratings",
     "disputes",
     "deliverables",
     "idempotency_keys",
@@ -83,6 +84,7 @@ TABLES = (
 )
 # Append-only tables whose triggers refuse TRUNCATE outside the test harness.
 IMMUTABLE_TABLES = (
+    "ratings",
     "contract_status_history",
     "ledger_transactions",
     "ledger_entries",

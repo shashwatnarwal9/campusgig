@@ -207,6 +207,24 @@ class GigNotFound(DomainError):
     message = "Gig not found."
 
 
+class ContractNotSettled(DomainError):
+    status_code = 409
+    code = "contract_not_settled"
+    message = "A contract can be rated once it has been settled."
+
+
+class AlreadyRated(DomainError):
+    status_code = 409
+    code = "already_rated"
+    message = "You have already rated this contract."
+
+
+class UserNotFound(DomainError):
+    status_code = 404
+    code = "user_not_found"
+    message = "User not found."
+
+
 class GigNotEditable(DomainError):
     status_code = 409
     code = "gig_not_editable"
@@ -223,3 +241,4 @@ class NoCounterOffer(DomainError):
     status_code = 409
     code = "no_counter_offer"
     message = "There is no counter-offer on this application to accept."
+

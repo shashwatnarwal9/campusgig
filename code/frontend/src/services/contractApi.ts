@@ -48,6 +48,13 @@ export const contractApi = {
   confirm: (contractId: string, idempotencyKey: string = newIdempotencyKey()) =>
     request<ContractDetail>(`${base(contractId)}/confirm`, { method: 'POST', idempotencyKey }),
 
+  /** Either party, once settled: rate the other 1 to 5, once. */
+  rate: (contractId: string, score: number, comment: string | null) =>
+    request<ContractDetail>(`${base(contractId)}/ratings`, {
+      method: 'POST',
+      body: comment ? { score, comment } : { score },
+    }),
+
   raiseDispute: (contractId: string, reason: string) =>
     request<ContractDetail>(`${base(contractId)}/dispute`, {
       method: 'POST',

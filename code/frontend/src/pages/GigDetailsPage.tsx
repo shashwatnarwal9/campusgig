@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ApplicantList } from '../components/applications/ApplicantList';
 import { ApplyPanel } from '../components/applications/ApplyPanel';
 import { ManageGigCard } from '../components/gigs/ManageGigCard';
+import { ReputationPanel } from '../components/reputation/ReputationPanel';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
@@ -188,6 +189,12 @@ export function GigDetailsPage() {
               </div>
             </dl>
           </div>
+
+          {isMine ? null : (
+            <div className="summary-card">
+              <ReputationPanel userId={gig.poster.id} title="Poster's reputation" compact />
+            </div>
+          )}
 
           {isMine ? null : <ApplyPanel gig={gig} />}
         </aside>

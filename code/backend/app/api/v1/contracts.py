@@ -17,7 +17,14 @@ from app.schemas.contract import (
     SignedLink,
     UploadTicket,
 )
-from app.services import contract_service, delivery_service, escrow_service, idempotency_service
+from app.schemas.rating import RatingCreate
+from app.services import (
+    contract_service,
+    delivery_service,
+    escrow_service,
+    idempotency_service,
+    rating_service,
+)
 from app.services.gig_service import MAX_PAGE_SIZE
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
@@ -170,3 +177,18 @@ def raise_dispute(
         payload.model_dump(mode="json"),
         lambda: delivery_service.raise_dispute(db, contract_id, current_user, payload.reason),
     )
+
+
+@router.post(
+    "/{contract_id}/ratings", response_model=ContractDetail, status_code=status.HTTP_201_CREATED
+)
+def rate_contract(
+    contract_id: uuid.UUID, payload: RatingCreate, db: DbSession, current_user: CurrentUser
+):
+    """Either party, once the contract has settled: rate the other, 1 to 5, once (FR-8.6)."""
+    rating_service.rate(
+        db, contract_id, current_user, score=payload.score, comment=payload.comment
+    )
+    contract = contract_service.get_for_user(db, contract_id, current_user)
+    db.expire(contract)  # the identity map still holds the pre-rating copy
+    return contract_detail(db, contract)

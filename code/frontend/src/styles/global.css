@@ -2312,3 +2312,133 @@ select.field__input {
 .application-row__actions {
   margin-top: 8px;
 }
+
+/* ======================================================================== */
+/*  RATINGS AND REPUTATION                                                  */
+/* ======================================================================== */
+
+.reputation-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #8a5a00;
+  background: #fff6dc;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.reputation-badge__count {
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.reputation-badge--new {
+  color: var(--ink-faint);
+  background: var(--paper);
+  font-weight: 600;
+}
+
+.reputation {
+  display: grid;
+  gap: 12px;
+}
+
+.rating-bars {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.rating-bars li {
+  display: grid;
+  grid-template-columns: 28px 1fr 24px;
+  align-items: center;
+  gap: 8px;
+}
+
+.rating-bars__track {
+  height: 8px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.rating-bars__fill {
+  display: block;
+  height: 100%;
+  background: #f5b301;
+  border-radius: 999px;
+}
+
+.rating-comments {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rating-comments li {
+  padding: 10px 12px;
+  background: var(--paper);
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+}
+
+.rating-comments strong {
+  color: #c88a00;
+}
+
+.rating-comments p {
+  margin-top: 4px;
+}
+
+.star-input {
+  display: flex;
+  gap: 4px;
+}
+
+.star-input__star {
+  padding: 2px 4px;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--line-strong);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.12s ease;
+}
+
+.star-input__star:hover,
+.star-input__star:focus-visible {
+  transform: scale(1.12);
+}
+
+.star-input__star--on {
+  color: #f5b301;
+}
+
+.rating-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.applicant-row__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rating-stars {
+  color: #f5b301;
+}

@@ -10,6 +10,7 @@ from app.models.ledger import (
     LedgerReason,
     LedgerTransaction,
 )
+from app.models.rating import Rating
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 
@@ -31,6 +32,7 @@ __all__ = [
     "LedgerEntry",
     "LedgerReason",
     "LedgerTransaction",
+    "Rating",
     "UserSession",
     "User",
     "UserRole",

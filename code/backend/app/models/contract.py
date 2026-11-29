@@ -25,6 +25,7 @@ from app.db.base import Base, TimestampMixin
 from app.models.application import Application
 from app.models.delivery import Deliverable, Dispute
 from app.models.gig import Gig, GigCategory
+from app.models.rating import Rating
 from app.models.user import User
 
 
@@ -94,6 +95,9 @@ class Contract(Base, TimestampMixin):
     )
     dispute: Mapped[Dispute | None] = relationship(
         Dispute, back_populates="contract", uselist=False, lazy="selectin"
+    )
+    ratings: Mapped[list[Rating]] = relationship(
+        Rating, order_by="(Rating.created_at, Rating.id)", lazy="selectin"
     )
 
     @property

@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useState } from 'react';
 
 import { StatusPill } from './StatusPill';
+import { ReputationBadge } from '../reputation/ReputationBadge';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Spinner } from '../ui/Spinner';
@@ -111,7 +112,10 @@ export function ApplicantList({ gigId, gig, onChange }: ApplicantListProps) {
                 transition={{ duration: 0.2 }}
               >
                 <div className="applicant-row__who">
-                  <strong>{applicant.applicant.roll_no}</strong>
+                  <span className="applicant-row__name">
+                    <strong>{applicant.applicant.roll_no}</strong>
+                    <ReputationBadge reputation={applicant.reputation} capacity="worker" />
+                  </span>
                   <span className="field__hint">
                     {applicant.applicant.dept} &middot; Batch {applicant.applicant.batch} &middot;{' '}
                     {formatPostedAgo(applicant.created_at)}
