@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -49,7 +49,10 @@ def get_platform_account(db: Session) -> Account:
         insert(Account)
         .values(owner_id=None, kind=AccountKind.PLATFORM)
         .on_conflict_do_nothing(
-            index_elements=["kind"], index_where=Account.kind == AccountKind.PLATFORM
+            # A literal, not a bound parameter: PostgreSQL can only match a
+            # partial unique index when the predicate is spelled out in SQL.
+            index_elements=["kind"],
+            index_where=text("kind = 'PLATFORM'"),
         )
     )
     return db.scalars(select(Account).where(Account.kind == AccountKind.PLATFORM)).one()
@@ -72,8 +75,11 @@ def create_transaction(
     entries: list[tuple[uuid.UUID, int]],
     contract_id: uuid.UUID | None = None,
     actor_id: uuid.UUID | None = None,
+    external_ref: str | None = None,
 ) -> LedgerTransaction:
-    transaction = LedgerTransaction(reason=reason, contract_id=contract_id, actor_id=actor_id)
+    transaction = LedgerTransaction(
+        reason=reason, contract_id=contract_id, actor_id=actor_id, external_ref=external_ref
+    )
     db.add(transaction)
     db.flush()
     for account_id, amount_paise in entries:
