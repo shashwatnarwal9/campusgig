@@ -1,0 +1,386 @@
+% =====================================================================
+\chapter{Results and Discussion}
+\label{ch:results}
+% =====================================================================
+
+This chapter presents the completed system, walks through the deployed
+application, maps the requirements to their implementation and
+evidence, assesses the objectives, and discusses performance,
+limitations and the main technical challenges.
+
+\section{Implemented Features}
+
+All eight milestones of the project plan are implemented: (M1)
+institutional signup, sessions, protected routes and the searchable gig
+board; (M2) gig posting, editing and withdrawal, and profiles with a
+picture and resume; (M3) applications with priced bids, counter-offers,
+withdrawal, award and decline; (M4) contracts with frozen terms, the
+eleven-transition state machine and append-only history; (M5) the
+double-entry ledger, escrow, idempotency keys and the wallet; (M6)
+signed-URL deliverables with hash verification, revisions, disputes,
+rulings and the timeout sweeper; (M7) ratings and derived reputation;
+and (M8) takedowns, audited roles, reconciliation, statistics and the
+audit log. Beyond the plan, the application is deployed to Vercel and
+Neon with database-backed file storage and a request-driven sweeper,
+and wallet top-ups can be taken through Razorpay (UPI QR, UPI apps or
+cards) with browser and webhook confirmation, credited exactly once.
+
+\section{Walkthrough of the Deployed Application}
+\label{sec:walkthrough}
+
+The screenshots in this section were captured by the project team from
+the deployed application before the Razorpay increment, so the wallet
+notes they show refer to simulated top-ups; no screenshot of Razorpay
+Checkout is included. The resume limit of 4\,MB visible in
+Figure~\ref{fig:ui-profile} is the production setting, which differs
+from the 5\,MB development default.
+
+\paragraph{Gig board and detail.} Figure~\ref{fig:ui-board} shows the
+board after sign-in: a banner with the number of open gigs, the live
+statistics strip, a category strip, the budget, deadline and sort
+controls, and gig cards. Figure~\ref{fig:ui-detail} shows a gig as an
+applicant sees it: scope, pay, deadline, effort and status, the poster's
+roll number, department and batch (never their email), and the poster's
+reputation recomputed from settled contracts.
+
+\paragraph{Settled contract and profile.} Figure~\ref{fig:ui-contract}
+shows a contract after the full lifecycle: the frozen terms apart from
+the live gig; the deliverable with its size and full SHA-256 digest;
+both parties' final ratings; the agreed \Rs 1,700 with nothing left in
+escrow after release, revisions used (0 of 2) and the status history
+with its actors. The note at the foot states that balances are
+simulated. Figure~\ref{fig:ui-profile} shows a profile with the
+picture, description editor, resume panel with the production size
+limit, read-only signup details and the reputation panel, whose most
+recent comment is shown without the rater's identity.
+
+\begin{figure}[tbp]
+  \centering
+  \begin{minipage}[b]{0.49\textwidth}\centering
+  \includegraphics[width=\textwidth]{figures/ui-gigs-board.jpg}
+  \caption{Gig board.}
+  \label{fig:ui-board}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.49\textwidth}\centering
+  \includegraphics[width=\textwidth]{figures/ui-gig-detail.jpg}
+  \caption{Gig detail.}
+  \label{fig:ui-detail}
+  \end{minipage}
+
+  \vspace{5mm}
+  \begin{minipage}[t]{0.49\textwidth}\centering
+  \includegraphics[width=\textwidth]{figures/ui-contract.jpg}
+  \caption{A released contract.}
+  \label{fig:ui-contract}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}\centering
+  \includegraphics[width=\textwidth]{figures/ui-profile.jpg}
+  \caption{Student profile.}
+  \label{fig:ui-profile}
+  \end{minipage}
+\end{figure}
+
+\paragraph{Administration, audit and phone layout.}
+Figure~\ref{fig:ui-admin} shows the administrator's overview (users,
+open gigs, escrow, open disputes, breakdowns and the total of top-ups)
+and a reconciliation run in which all ten checks passed on the deployed
+ledger: the platform account held $-$\Rs 11,000.00 and student balances
+summed to \Rs 11,000.00, which is checks~3 and~4 of
+Section~\ref{sec:impl-recon} in concrete form. Figure~\ref{fig:ui-audit}
+shows the audit log with reconciliation runs, a wallet top-up, a gig
+takedown with its reason, and the command-line bootstrap of the first
+administrator recorded with the system as actor. On narrow screens the
+sidebar becomes a scrolling tab bar (Figure~\ref{fig:ui-phone}); a
+frontend test verifies that administrative links are hidden from
+students there.
+
+\begin{figure}[tbp]
+  \centering
+  \begin{minipage}[b]{0.46\textwidth}\centering
+  \includegraphics[width=\textwidth]{figures/ui-admin-reconciliation.jpg}
+  \caption{Administration and reconciliation.}
+  \label{fig:ui-admin}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.30\textwidth}\centering
+  \includegraphics[width=\textwidth]{figures/ui-audit-log.jpg}
+  \caption{Audit log.}
+  \label{fig:ui-audit}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.18\textwidth}\centering
+  \includegraphics[width=\textwidth]{figures/ui-phone-gigs.jpg}
+  \caption{Phone width.}
+  \label{fig:ui-phone}
+  \end{minipage}
+\end{figure}
+
+\FloatBarrier
+\section{Worked Example of an Escrowed Contract}
+\label{sec:worked-example}
+
+Table~\ref{tab:worked} traces account balances through one contract,
+applying the entries of Table~\ref{tab:entries}. It is an illustration
+derived from the implemented rules, not a measurement. A poster tops up
+\Rs 5,000, awards a gig to a worker at an agreed \Rs 1,700, receives one
+delivery, and confirms it. The last row shows the alternative outcome
+of a dispute ruled as a 60/40 split instead of a confirmation.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Balances (in rupees) through one contract.}
+\label{tab:worked}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Step} & \textbf{Transaction} & \textbf{Platform} & \shortstack[r]{\textbf{Poster}\\\textbf{available}} & \shortstack[r]{\textbf{Poster}\\\textbf{held}} & \shortstack[r]{\textbf{Worker}\\\textbf{available}}\\
+\midrule
+Top-up & DEPOSIT & $-5000$ & 5000 & 0 & 0\\
+Award (1) & ESCROW\_HOLD & $-5000$ & 3300 & 1700 & 0\\
+Deliver (2) & none & $-5000$ & 3300 & 1700 & 0\\
+Confirm (5) & ESCROW\_RELEASE & $-5000$ & 3300 & 0 & 1700\\
+\midrule
+\emph{Or:} split (11) & SPLIT, $w=1020$ & $-5000$ & 3980 & 0 & 1020\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In every row the balances sum to zero, the held balance equals the
+agreed amount while the contract is live and zero once settled, and no
+student balance is negative: the properties the reconciliation report
+checks across the whole ledger.
+
+\section{Requirement-to-Implementation Mapping}
+\label{sec:mapping}
+
+Table~\ref{tab:mapping} maps each feature group of the SRS to the code
+that implements it and the tests that verify it. Requirement-level
+status is given in Tables~\ref{tab:fr} and~\ref{tab:nfr}.
+
+{\small
+\begin{longtable}{@{}L{2.6cm}L{5.4cm}L{5.2cm}@{}}
+\caption{Requirement-to-implementation mapping.}\label{tab:mapping}\\
+\toprule
+\textbf{Requirements} & \textbf{Implementation} & \textbf{Verification}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Requirements} & \textbf{Implementation} & \textbf{Verification}\\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+F1 (FR-1.1--1.16) & \code{auth\_service}, \code{core/security}, \code{api/deps}, \code{auth} router; migrations 0001--0002 & \code{test\_registration}, \code{test\_auth\_session}; \code{auth.test.tsx}, \code{validation.test.ts}\\
+F2 (FR-2.1--2.8) & \code{CurrentUser}/\code{AdminUser} dependencies; ownership checks in services; response schemas; \code{admin\_service.set\_role} & Authorization tests across all files; \code{test\_admin}\\
+F3 (FR-3.1--3.7) & \code{gig\_service}, \code{gig\_repo}, \code{gigs} router; migration 0007 & \code{test\_gigs}, \code{test\_applications}, \code{test\_gig\_edit\_and\_bids}; \code{bids.test.tsx}\\
+F4 (FR-4.1--4.9) & \code{application\_service}, \code{applications} router & \code{test\_applications}, \code{test\_gig\_edit\_and\_bids}; \code{bids.test.tsx}, \code{myLists.test.tsx}\\
+F5 (FR-5.1--5.8) & \code{profile\_service}, \code{storage\_service}, \code{media} router, \code{file\_repo}; migration 0010 & \code{test\_profile}, \code{test\_production}\\
+F6 (FR-6.1--6.7) & \code{contract\_service.TRANSITIONS}, \code{contract\_repo} locks; migration 0004 & \code{test\_contracts}, \code{test\_delivery}; \code{contracts.test.tsx}\\
+F7 (FR-7.1--7.7) & \code{ledger\_service}, \code{escrow\_service}, \code{idempotency\_service}, \code{wallet} router; migration 0005 & \code{test\_ledger}, \code{test\_platform\_account}; \code{wallet.test.tsx}\\
+FR-7.8 (added) & \code{payment\_service}, \code{wallet} router, \code{lib/razorpay.ts}; migration 0011 & \code{test\_payments}; \code{wallet.test.tsx}\\
+F8 (FR-8.1--8.5) & \code{delivery\_service}, \code{object\_store}, \code{storage} router, \code{dispute\_service}, \code{sweeper\_service}; migration 0006 & \code{test\_delivery}, \code{test\_production}; \code{delivery.test.tsx}\\
+F8 (FR-8.6--8.7) & \code{rating\_service}, \code{rating\_repo}, \code{users} router; migration 0008 & \code{test\_ratings}; \code{ratings.test.tsx}\\
+F8 (FR-8.8), NFR-20 & \code{admin\_service}, \code{reconciliation\_service}, \code{audit\_repo}, \code{stats\_service}; migration 0009 & \code{test\_admin}; \code{admin.test.tsx}\\
+F9 (FR-9.1--9.4) & Exception handlers in \code{main.py}, \code{core/errors}, \code{health} router & \code{test\_health\_and\_model}; error-code assertions throughout\\
+Deployment & \code{vercel.json}, \code{api/index.py}, \code{core/config}, \code{db/session}, \code{jobs/sweeper}, \code{internal} router & \code{test\_production}\\
+\end{longtable}
+}
+
+\section{Achievement of Objectives}
+\label{sec:objectives-status}
+
+Table~\ref{tab:objectives} records the status of each objective of
+Section~\ref{sec:objectives} and the evidence on which it rests. Only
+the tenth is not fully met: two backend tests currently fail, and the
+performance figures cannot be reproduced from the repository.
+
+\begin{table}[!ht]
+\centering\small
+\caption{Status of the project objectives of Section~\ref{sec:objectives}.}
+\label{tab:objectives}
+\begin{tabularx}{\textwidth}{@{}l L{3.4cm} L{1.7cm} Y@{}}
+\toprule
+& \textbf{Objective} & \textbf{Status} & \textbf{Evidence}\\
+\midrule
+O1 & Institutional access & Met & Whole-domain check; 29 registration tests pass\\
+O2 & Revocable sessions & Met & Session table; 15 session tests pass\\
+O3 & Gig board & Met & 16 listing and 23 edit/withdraw/bid tests pass\\
+O4 & Applications and bids & Met & 28 application and 23 bid tests pass; concurrency test\\
+O5 & Contracts and escrow & Met & 5 contract tests and 26 of 28 ledger tests pass (the 2 failures concern a response field, Section~\ref{sec:failures}); database triggers\\
+O6 & Delivery and disputes & Met & 25 delivery tests pass, including the sweeper race\\
+O7 & Ratings and reputation & Met & 15 rating tests pass\\
+O8 & Administration & Met & 31 administration tests pass; reconciliation shown in production (Figure~\ref{fig:ui-admin})\\
+O9 & Production deployment & Met & Deployment configuration in the repository; database storage tested; screenshots from production\\
+O10 & Verification & Partly met & 263 of 265 backend and 69 of 69 frontend tests pass on the real schema; NFR-5 and NFR-6 measured by the team but not reproducible from the repository\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Performance Evaluation}
+\label{sec:perf}
+
+The SRS requires that NFR-5 (95\% of API requests within one second
+with 50 concurrent students) and NFR-6 (first page of the gig board
+within three seconds) be measured rather than assumed, or restated with
+measured values (acceptance criterion~7).
+
+\paragraph{Measurements reported by the project team.} The previous
+version of this report records the following measurements against the
+production deployment from a development laptop. The load generator,
+the browser-timing script and their raw output are \emph{not} included
+in the repository, so these figures could not be re-executed or
+independently verified for this revision and should be read as reported
+results.
+
+\begin{itemize}
+\item \textbf{NFR-5.} Fifty concurrent signed-in virtual users each made
+  40 requests over the gig list, gig detail, statistics, applications
+  and wallet endpoints (2\,000 requests per run). Table~\ref{tab:nfr5}
+  gives the reported runs. The 95th percentile stayed between 593 and
+  652\,ms. Run~1 failed to connect before generating load and is
+  excluded; run~2 had 8 failed requests (0.4\%) whose cause was not
+  recorded. An earlier exploratory run, made while new function
+  instances were starting, showed a 95th percentile of 3.2\,s on each
+  user's first endpoint; cold starts during scale-out are the main
+  source of tail latency on this platform.
+\item \textbf{NFR-6.} Measured in Chromium from navigation until the
+  first gig card is visible for a signed-in student: with a cold cache,
+  14 samples gave medians of 2.39\,s and 2.75\,s in two series, 10 of 14
+  below three seconds and a maximum of 5.9\,s; with a warm cache, 7
+  samples gave a median of 0.99\,s and a maximum of 1.15\,s. The team
+  attributes the cold-cache cost to sequential round trips (page,
+  script, session check, gigs and statistics) through the hosting
+  platform rather than to slow queries, because \code{/health}, which
+  touches no database, took about as long as \code{/health/db}.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption[NFR-5 load test as reported by the team.]{NFR-5 load test as reported by the project team (50 concurrent
+  users, production). Not reproducible from the repository.}
+\label{tab:nfr5}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Run & Requests & Errors & p50 (ms) & p95 (ms) & p99 (ms) & Under 1\,s\\
+\midrule
+2 & 2\,000 & 8 & 303 & 611 & 1\,337 & 98.0\%\\
+3 & 2\,000 & 0 & 289 & 593 & 1\,038 & 99.0\%\\
+4 & 2\,000 & 0 & 296 & 652 & 1\,455 & 98.0\%\\
+5 & 2\,000 & 0 & 278 & 617 & 861 & 99.6\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Interpretation.} If the reported figures are accepted, NFR-5
+is met and NFR-6 is met for returning visitors and restated for first
+visits, whose median is under three seconds but about a quarter of
+which were slower. Because the evidence is not reproducible, this
+report treats both requirements as \emph{reported} rather than verified
+(Table~\ref{tab:nfr}).
+
+\paragraph{Reproducible benchmarking methodology.} To make these
+figures verifiable, the load script (for example Locust or k6) and the
+browser-timing script (Playwright) should be committed with their
+configuration; a dedicated environment seeded with a fixed, documented
+data set; the region, plan, client network and software versions
+recorded; and, after a fixed warm-up, at least five fixed-duration runs
+made at 10, 25 and 50 virtual users, storing every request's latency and
+status. Each run should report p50, p95 and p99 latency, throughput and
+error rate with the raw files, separating cold-start from steady-state
+samples, and NFR-6 should be reported over at least 30 cold-cache and
+30 warm-cache samples.
+
+\section{Limitations}
+\label{sec:limitations}
+
+The following limitations are present in the final build.
+
+\begin{enumerate}[itemsep=1pt]
+\item \textbf{No email ownership verification} (FR-1.17, NFR-9): any
+  unused \code{@thapar.edu} address can be registered.
+\item \textbf{Money comes in but cannot go out.} With Razorpay
+  configured, real payments are collected into the merchant's Razorpay
+  account and recorded as wallet value, but there are no withdrawals,
+  no payouts to workers' bank accounts and no gateway refunds; a paid
+  order whose account no longer exists must be refunded by hand.
+  Operating this with real money for other people would raise the
+  regulatory questions of holding funds on their
+  behalf~\cite{rbi2020pa}, which the project has not addressed.
+\item \textbf{Mode depends on configuration.} The repository documents
+  Razorpay Test Mode keys; whether a deployment uses test or live keys is
+  set outside the repository. Without keys, any student can add
+  simulated value without limit.
+\item \textbf{Inconsistent money labels.} With Razorpay on, the
+  contracts, applied-gigs and administrator pages, and the
+  reconciliation check names, still describe balances as simulated
+  (NFR-28 partial).
+\item \textbf{No reconciliation with the gateway.} The ten
+  reconciliation checks compare the ledger with the contracts, not with
+  Razorpay's settlement reports.
+\item \textbf{Password policy behind current guidance.} NIST SP
+  800-63B-4 asks for at least 15 characters for single-factor passwords
+  and forbids composition rules~\cite{nist2025sp80063b4}; there is no
+  breached-password screening.
+\item \textbf{No network-level rate limiting} (NFR-19). Per-account
+  lockout lets anyone who knows an email lock that account for fifteen
+  minutes and does not limit guessing spread across accounts.
+\item \textbf{CSRF protection relies on \code{SameSite=Lax}} and on the
+  absence of state-changing GET endpoints; there is no anti-CSRF token.
+\item \textbf{Files.} A signed download link is a bearer credential for
+  300 seconds; avatars and resumes are visible to any signed-in user who
+  knows their random path; uploads are not scanned (NFR-21) and unused
+  uploads are not cleaned up; administrators compare hashes with an
+  external tool.
+\item \textbf{Settlement timing in production.} The sweeper runs on API
+  traffic or at the daily cron, so with no traffic an expired window may
+  be settled up to about a day late.
+\item \textbf{Audit immutability is enforced against the application,}
+  not against a database operator who can disable triggers.
+\item \textbf{Permission rules are distributed} across services rather
+  than expressed in one place (FR-2.9), and pattern-matching search
+  will need a full-text index at larger scale (NFR-4).
+\item \textbf{Platform constraints.} A single region, a 4\,MB upload
+  limit and cold starts on the hosting platform; no notifications, so
+  users must check the application for changes.
+\item \textbf{Evidence gaps.} End-to-end and performance scripts are not
+  in the repository, and frontend tests mock the API.
+\end{enumerate}
+
+\section{Technical Challenges and Solutions}
+
+\paragraph{Exactly-once settlement under concurrency.} A confirmation
+and the sweeper can fire together, and two awards can target one
+balance. Row locks before every state read, a state machine that
+rejects a second transition, and partial unique indexes on holds and
+settlements together make double payment impossible; threaded tests
+exercise each race.
+
+\paragraph{Retries that move money.} A failure after the server commits
+but before the client hears would make a naive retry pay twice.
+Claiming the idempotency key \emph{before} the work and committing the
+response \emph{with} it means a retry replays the answer, or runs
+normally if the first attempt failed.
+
+\paragraph{Serverless hosting.} The disk, the background thread and
+long-lived connections disappeared at once; each was replaced behind a
+setting (Section~\ref{sec:impl-deploy}), leaving development and tests
+unchanged.
+
+\paragraph{Defects found by running the system.} The database file
+store first trusted a driver row count that can be $-1$, so a second
+upload to the same key was accepted; it now uses \code{RETURNING}. The
+phone tab bar showed administrator links to students (now tested), a
+deployment ignore pattern excluded the real code folders (now
+anchored), and the API client could not address its own origin with an
+empty base URL (now relative to the page).
+
+\paragraph{Trusting the gateway, not the browser.} A browser
+confirmation could be forged or replayed, so the server credits only
+what Razorpay reports for an order created for the requesting student,
+and a unique index on the order identifier stops the browser and the
+webhook both crediting one payment.
+
+\paragraph{A plan-dependent database error.} The PLATFORM account
+lookup used \code{INSERT \dots{} ON CONFLICT} against a partial unique
+index whose predicate was a bound parameter; after a few executions on
+one connection PostgreSQL switches to a generic plan that cannot match
+the index, and the statement fails. The predicate is now literal SQL,
+and \code{test\_platform\_account} repeats the lookup fifteen times on
+one connection.

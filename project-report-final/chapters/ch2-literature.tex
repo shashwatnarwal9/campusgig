@@ -1,0 +1,194 @@
+% =====================================================================
+\chapter{Literature Review and Existing Systems}
+\label{ch:literature}
+% =====================================================================
+
+This chapter surveys how small paid tasks are exchanged today, what the
+literature says about online labour platforms and reputation, and which
+engineering concepts the design draws on. Uncited statements about
+campus practice are the team's observations, given as background.
+
+\section{Existing Approaches to Student Freelancing and Gig Marketplaces}
+
+\subsection{Informal channels}
+
+On campus, small tasks are advertised in hostel, batch and society chat
+groups and on social media. These channels have reach and no cost, but
+no state: a message cannot represent an in-progress obligation, a held
+payment or a completed transaction~\cite{campusgig2026proposal}. There
+is no structured search, no record that survives the scrollback, and no
+membership check beyond whoever administers the group.
+
+\subsection{Global online labour platforms}
+
+Online labour platforms mediate remote, project-based work at global
+scale. K\"assi and Lehdonvirta's Online Labour Index tracks projects
+posted on major platforms in near real time~\cite{kassi2018oli}; a later
+assessment estimated roughly 163 million freelancer profiles
+worldwide~\cite{kassi2021howmany}; and Kim, Cheon and Sawyer map the
+research on online freelancing in a scoping review~\cite{kim2023scoping}.
+
+The large platforms address payment risk with escrow. On Upwork, a
+client starting a fixed-price contract deposits funds that are held in
+escrow, either for the whole contract or for the first
+milestone~\cite{upwork2026milestones}; when work is submitted the
+client has fourteen days to approve it or request changes, after which
+the funds are released to the freelancer
+automatically~\cite{upwork2026contracttypes}. This review window with a
+default release is the same mechanism that CampusGig adopts in its
+timeout sweeper (Section~\ref{sec:impl-sweeper}). The platforms are
+funded by fees: Upwork's own comparison page states that Fiverr retains
+a flat 20\% of seller earnings while Upwork charges freelancers a
+variable fee of 0 to 15\%~\cite{upwork2026feecalc}.
+
+Wood et al.\ found that ratings act as algorithmic control over remote
+gig workers, whose livelihood comes to depend on a high
+score~\cite{wood2019goodgig}. CampusGig therefore allows ratings only on
+settled contracts and derives reputation from them rather than storing
+an editable figure.
+
+\subsection{Students and the gig economy}
+
+Research on students specifically is limited. A focus-group study of
+Malaysian students found them reluctant to take up gig work and urged
+institutions to improve their understanding of
+it~\cite{uchiyama2025malaysia}, which supports an institution-scoped,
+low-stakes setting for a first experience of contract work.
+
+\section{Limitations of Existing Approaches}
+
+Informal channels provide no membership test, persistent record of
+terms, payment protection or dispute process. Global platforms are
+designed for commercial, international work: percentage fees, payout
+mechanics and identity procedures are disproportionate for very small
+campus tasks, and their reputation signals are not tied to a verified
+member of the same institution. Finally, real escrow is regulated: in
+India, entities that hold funds on behalf of merchants must be
+authorised payment aggregators keeping them in an escrow account with a
+scheduled commercial bank~\cite{rbi2020pa}. A student-run platform
+cannot take on that role, so CampusGig keeps escrow as an internal
+ledger movement and accepts real money only through a payment gateway.
+
+\section{Relevant Technologies and Concepts}
+
+\subsection{Reputation systems}
+
+Reputation systems collect and aggregate feedback on past behaviour so
+that it informs future decisions to transact~\cite{resnick2000reputation};
+J{\o}sang, Ismail and Boyd survey such systems, in which parties rate
+each other after a transaction~\cite{josang2007survey}. CampusGig uses
+the simplest form: a 1 to 5 rating from each party after settlement,
+averaged per capacity, with counts of settled contracts.
+
+\subsection{Double-entry accounting and ledgers}
+
+Fowler's accounting analysis patterns model value with
+\emph{accounts}, \emph{entries} and \emph{transactions}, where a
+transaction groups entries that balance and an account balance is
+derived from its entries~\cite{fowler1997analysis}. Kleppmann discusses
+the general principle of keeping an append-only log of immutable
+events from which current state is derived, so that history is never
+overwritten~\cite{kleppmann2017ddia}. CampusGig applies both: every
+movement is a balanced transaction of at least two entries, balances
+are computed by summation, and a correction can only be a new
+compensating transaction.
+
+\subsection{Transactions, isolation and locking}
+
+Gray and Reuter give the classical account of atomic transactions and
+locking in transaction processing systems~\cite{gray1993tp}. Berenson
+et al.\ show that the ANSI SQL isolation levels admit anomalies, such as
+lost updates, that depend on how reads and writes
+interleave~\cite{berenson1995critique}. Rather than rely on a strict
+isolation level, CampusGig takes explicit row locks
+(\code{SELECT \dots{} FOR UPDATE}) on the gig, contract or account
+being changed and re-reads its state under the lock, which serialises
+conflicting operations on the same record.
+
+\subsection{Idempotent requests}
+
+HTTP defines GET, PUT and DELETE as idempotent but not POST or
+PATCH~\cite{rfc9110}, so a retried POST may repeat its effect. An IETF
+Internet-Draft standardises an \code{Idempotency-Key} request header
+with which a client makes such requests fault-tolerant: the server
+stores the outcome under the client's key and returns it for a
+repeat~\cite{jena2025idempotency}. CampusGig implements this pattern
+for every request that moves money.
+
+\subsection{Payment gateway integration}
+
+Payment gateways such as Razorpay separate the roles of browser and
+server. Razorpay's documentation requires the merchant's server to
+create an \emph{order} through the Orders API before Checkout is shown,
+and warns against creating orders in browser code because that would
+expose the key secret~\cite{razorpay2026checkout}. The order fixes the
+amount, so the payer cannot tamper with it, and a single successful
+payment is bound to it~\cite{razorpay2026orders}. Because a browser may
+close before reporting success, gateways also notify the server through
+webhooks. Razorpay signs each webhook with HMAC-SHA256 using a
+webhook secret as the key and the raw request body as the message, sent
+in the \code{X-Razorpay-Signature} header~\cite{razorpay2026webhooks},
+and its security guidance asks merchants to verify every callback and
+reject tampered values~\cite{razorpay2026security}. Since the browser
+and the webhook can both report the same payment, crediting must be
+idempotent.
+
+\subsection{Session security, hashing and signed URLs}
+
+The \code{HttpOnly} and \code{Secure} cookie attributes are specified
+by RFC~6265~\cite{rfc6265}; the \code{SameSite} attribute that CampusGig
+also sets comes from the later revision of that specification that
+current browsers implement. OWASP's session management guidance recommends
+server-generated, high-entropy session identifiers held in protected
+cookies~\cite{owasp2023session}. Passwords are hashed with bcrypt, an
+adaptive scheme whose cost factor can be raised as hardware
+improves~\cite{provos1999bcrypt}. NIST's current digital identity
+guidelines govern password policy~\cite{nist2025sp80063b4}; their
+relevance to CampusGig's password rules is discussed under limitations
+in Section~\ref{sec:limitations}. Short-lived upload and download links
+are authenticated with HMAC~\cite{rfc2104} over SHA-256, and file
+integrity is checked with SHA-256 digests~\cite{fips1804}. OWASP's file
+upload guidance underlies the decision to identify file types by their
+content and to store files under generated names~\cite{owasp2023upload}.
+
+\subsection{Architecture and process}
+
+The backend follows Fowler's layered architecture~\cite{fowler2002peaa}
+and exposes a REST-style interface~\cite{fielding2000rest}; the process
+follows Sommerville's incremental model~\cite{sommerville2016se}.
+
+\section{Comparative Analysis and Identified Gap}
+
+Table~\ref{tab:comparison} compares the three approaches on the
+criteria of the problem statement; entries for global platforms reflect
+the cited help and fee pages at the time of writing. No option available
+to Thapar students combines a restricted membership signal, structured
+discovery, enforceable terms, protected payment and evidence-based
+disputes at a scale and cost suited to very small tasks. That is the gap
+CampusGig fills, as the last column shows: a server-checked domain, a
+searchable board, terms frozen into a state-machine contract, escrow on
+a balanced ledger, rulings by a non-party administrator, and reputation
+and audit records that cannot be edited.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Comparison of approaches to small paid tasks between students.}
+\label{tab:comparison}
+\begin{tabularx}{\textwidth}{@{}L{0.25\textwidth}YYY@{}}
+\toprule
+\textbf{Criterion} & \textbf{Chat groups} & \textbf{Global platforms} & \textbf{CampusGig}\\
+\midrule
+Membership & Anyone the group admits & Open registration & Server-enforced \code{@thapar.edu} domain\\
+Structured search & No & Yes & Search, category, budget, deadline, sort, paging\\
+Negotiation & Informal & Proposals and offers & Priced bid and counter-offer\\
+Frozen terms & No & Contract and milestones & Contract snapshot at award\\
+Payment protection & None & Escrow for funded fixed-price milestones~\cite{upwork2026milestones} & Escrow on an internal ledger; top-ups through Razorpay\\
+Default release & Not applicable & After 14 days~\cite{upwork2026contracttypes} & After a 72-hour review window\\
+Disputes & Argument & Platform dispute assistance & Administrator ruling from evidence timeline\\
+Reputation & Word of mouth & Platform ratings & Derived from settled contracts only\\
+Audit trail & None & Not public & Append-only audit log and reconciliation\\
+Fees & None & Percentage fees~\cite{upwork2026feecalc} & No platform fee\\
+\bottomrule
+\end{tabularx}
+\end{table}

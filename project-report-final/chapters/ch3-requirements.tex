@@ -1,0 +1,350 @@
+% =====================================================================
+\chapter{Requirements Analysis}
+\label{ch:requirements}
+% =====================================================================
+
+The requirements of CampusGig are specified in the project's SRS,
+which follows IEEE Std 830 and identifies every requirement with a
+feature number, a priority and a status~\cite{campusgig2026srs}. The
+SRS was written on 13 October 2026, when only Milestones~1 to~3 existed,
+so many of its requirements carry the status \emph{Planned}. This
+chapter restates the requirements in condensed form and records the
+status of each in the final build, as verified against the source code
+for this report. Where the implementation deliberately departs from the
+SRS, the departure is stated.
+
+\section{Functional Requirements}
+\label{sec:fr}
+
+The SRS groups functional requirements into nine features, F1 to F9.
+Table~\ref{tab:fr} lists them with their priority (H high, M medium,
+L low) and their status in the final build: \emph{Implemented} (present
+and covered by a test), \emph{Revised} (implemented differently from the
+SRS text, as footnoted), \emph{Partial}, or \emph{Not implemented}
+(out of scope by decision).
+
+{\small
+\begin{longtable}{@{}L{2.0cm}L{8.1cm}L{0.75cm}L{2.2cm}@{}}
+\caption{Functional requirements and their final status.}\label{tab:fr}\\
+\toprule
+\textbf{ID} & \textbf{Requirement (condensed)} & \textbf{Pri.} & \textbf{Status}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requirement (condensed)} & \textbf{Pri.} & \textbf{Status}\\
+\midrule
+\endhead
+\midrule \multicolumn{4}{r}{\footnotesize continued on next page}\\
+\endfoot
+\bottomrule
+\endlastfoot
+\multicolumn{4}{@{}l}{\textbf{F1 Authentication and account management}}\\
+FR-1.1--1.6 & Register with email, password, roll number, department, batch; exact \code{thapar.edu} domain enforced on the server; password 8 characters to 72 bytes with a letter and a digit; no duplicate email or roll number & H & Implemented\\
+FR-1.7--1.8 & Store only a password hash; registration creates no session & H/M & Implemented\\
+FR-1.9--1.16 & Server-side session with hashed token in an HttpOnly cookie; identical failure responses; 15-minute lockout after 10 failures; logout invalidates; 7-day expiry; current-user endpoint & H/M & Implemented\\
+FR-1.17 & Verify that the registrant controls the address & H & Not implemented\\
+\multicolumn{4}{@{}l}{\textbf{F2 Authorization and record scope}}\\
+FR-2.1--2.6 & Server-side checks on every protected operation; role, poster and state never taken from requests; only posters see applicants; no email disclosure; explicit response schemas & H & Implemented\\
+FR-2.7 & 401 unauthenticated, 403 not owner & H & Revised$^{a}$\\
+FR-2.8 & Administrator role assigned only by an administrator and audited & M & Implemented\\
+FR-2.9 & Permission matrix expressed in one place & M & Not implemented\\
+\multicolumn{4}{@{}l}{\textbf{F3 Gig management}}\\
+FR-3.1--3.6 & Post a validated gig; paged, filtered and sorted listing of open gigs; read one's own gigs in any state & H/M & Implemented\\
+FR-3.7 & Edit or withdraw a gig that has not been awarded & M & Implemented\\
+FR-3.8 & Screen new gigs against prohibited categories & L & Not implemented$^{b}$\\
+\multicolumn{4}{@{}l}{\textbf{F4 Applications and awarding}}\\
+FR-4.1--4.3, 4.5 & Apply with a message; distinct errors for own, missing or closed gigs; one application per gig, enforced by the database; awarding closes the gig and rejects the rest atomically & H & Implemented\\
+FR-4.4, 4.6--4.7 & Status changes; applications with a summary & H/M & Revised$^{c}$\\
+FR-4.8--4.9 & Applicant withdrawal; priced bid and counter-offer & M & Implemented\\
+\multicolumn{4}{@{}l}{\textbf{F5 Profile and file uploads}}\\
+FR-5.1--5.7 & Profile and description; picture and PDF resume typed by content, size-capped while reading, stored under generated names; replacement recorded before deletion & H/M & Implemented\\
+FR-5.8 & Files outside local disk, private files behind an access check & M & Revised$^{d}$\\
+\multicolumn{4}{@{}l}{\textbf{F6 Contracts and lifecycle}}\\
+FR-6.1--6.6 & Contract with frozen terms at award; only state-machine transitions (409 otherwise); append-only history; row lock before reading state; confirmation window with exactly one automatic settlement & H & Implemented\\
+FR-6.7 & At most one live contract per gig, enforced by the database & H & Implemented$^{e}$\\
+\multicolumn{4}{@{}l}{\textbf{F7 Escrow and ledger}}\\
+FR-7.1--7.7 & Hold by one balanced transaction; sum-to-zero checked at commit; append-only entries; idempotency keys; whole paise; computed balances; two accounts per student and one platform account & H/M & Implemented\\
+FR-7.8$^{\dagger}$ & Top up through a payment gateway, crediting each paid order once for the gateway's amount and owner & -- & Implemented\\
+\multicolumn{4}{@{}l}{\textbf{F8 Deliverables, disputes and reputation}}\\
+FR-8.1--8.5 & Signed-URL upload with recorded hash; bounded revisions; disputes that move no money; evidence timeline; release, refund or split rulings & H/M & Implemented$^{d}$\\
+FR-8.6--8.8 & One rating per party per settled contract; recomputable reputation; takedowns; reconciliation report & M & Implemented\\
+\multicolumn{4}{@{}l}{\textbf{F9 Error reporting and system health}}\\
+FR-9.1--9.4 & One error shape with stable codes; consistent status codes; health endpoints; generated API document & H/M & Implemented\\
+\end{longtable}
+}
+
+\noindent\footnotesize
+$^{a}$ A stranger requesting a contract receives 404, so contract
+identifiers cannot be probed.
+$^{b}$ Administrator takedowns are the compensating control.
+$^{c}$ The poster's ``mark complete'' action was removed (payment
+completes an application), WITHDRAWN was added, and ``earned'' is read
+from the ledger.
+$^{d}$ Production stores files in a database table rather than an
+object-storage service; deliverables are reached only through
+API-signed links.
+$^{e}$ Stronger than required: one contract per gig, live or not.
+$^{\dagger}$ Added after the SRS (Razorpay), which had excluded real
+payments.
+\normalsize
+
+\section{Non-Functional Requirements}
+\label{sec:nfr}
+
+{\small
+\begin{longtable}{@{}L{1.4cm}L{2.15cm}L{7.15cm}L{2.25cm}@{}}
+\caption{Non-functional requirements and their final status.}\label{tab:nfr}\\
+\toprule
+\textbf{ID} & \textbf{Category} & \textbf{Requirement (condensed)} & \textbf{Status}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Category} & \textbf{Requirement (condensed)} & \textbf{Status}\\
+\midrule
+\endhead
+\midrule \multicolumn{4}{r}{\footnotesize continued on next page}\\
+\endfoot
+\bottomrule
+\endlastfoot
+NFR-1--2 & Performance & Every list paged with totals; at most 50 rows per request & Implemented\\
+NFR-3 & Performance & Indexed gig listing (poster, category, state and creation time) & Implemented\\
+NFR-4 & Performance & Full-text index once gigs approach 10\,000 rows & Not implemented\\
+NFR-5 & Performance & 95\% of requests within 1\,s at 50 concurrent users & Reported$^{g}$\\
+NFR-6 & Performance & First page of the gig board within 3\,s & Reported$^{g}$\\
+NFR-7 & Performance & Login latency bounded below by the bcrypt cost & Implemented\\
+NFR-8, 10--17 & Security & Domain restriction; bcrypt cost 12; 256-bit hashed session tokens; HttpOnly, SameSite and Secure cookie; explicit CORS origins; no account enumeration; parameterised SQL; secrets from the environment & Implemented\\
+NFR-9 & Security & Address ownership not proven (accepted limitation) & Partial\\
+NFR-18 & Security & Private files behind an access check & Implemented$^{h}$\\
+NFR-19 & Security & Rate limiting by network address & Not implemented\\
+NFR-20 & Security & Append-only audit log of administrative and money-moving actions & Implemented\\
+NFR-21 & Security & Malware scanning of uploads & Not implemented\\
+NFR-22--26 & Quality & Framework-free business layer; tests on real migrations; constraints in the database; one-way layering; file access in one module per file kind & Implemented\\
+NFR-27, 29 & Quality & Session restored after reload; portable client and server & Implemented\\
+NFR-28 & Quality & Honest presentation of money & Partial$^{j}$\\
+NFR-30 & Quality & No silent overwrites under concurrency & Implemented\\
+NFR-31 & Quality & Requirement-to-test traceability & Implemented$^{i}$\\
+NFR-32 & Quality & New category or sort order by changing one mapping & Implemented\\
+\end{longtable}
+}
+
+\noindent\footnotesize
+$^{g}$ Measured by the project team against production; the scripts and
+raw results are not in the repository and could not be re-executed for
+this report (Section~\ref{sec:perf}).
+$^{h}$ Avatars and resumes now require a session in addition to an
+unguessable name; deliverables require a short-lived signature.
+$^{i}$ Table~\ref{tab:testcases} maps test cases to requirements.
+$^{j}$ The wallet page states which mode is active, but the contracts,
+applied-gigs and administrator pages still say that balances are
+simulated even when Razorpay is configured.
+\normalsize
+
+\section{Business Rules}
+
+\begin{enumerate}[label=\textbf{BR-\arabic*}, leftmargin=*, itemsep=0pt]
+\item Only students of the institute may use CampusGig; membership is
+  established by the email domain.
+\item A student may be a poster and a worker at the same time on
+  different gigs, but may never apply to their own gig.
+\item A gig is awarded to at most one student; the award closes it.
+\item Only the poster may award a gig or decline an applicant.
+  \emph{(Revised: the poster no longer marks work complete; payment
+  completes it.)}
+\item \emph{Superseded.} The SRS stated that there was no negotiation;
+  priced bids and counter-offers now exist (FR-4.9).
+\item \emph{Revised.} Value may enter the system as a real payment
+  through Razorpay or, without a gateway, as a simulated top-up; escrow
+  and settlement are ledger movements, and nothing is paid out.
+\item An administrator account can never be created through
+  registration.
+\item Every movement of value is a balanced transaction, and no balance
+  is stored as an independently updatable number.
+\item Raising a dispute never moves money.
+\item An administrator may rule on a dispute but may not be a party to
+  it.
+\end{enumerate}
+
+\section{Hardware and Software Requirements}
+
+No special hardware is required. Clients need a current desktop or
+mobile browser with cookies and the WebCrypto API. Development needs
+any computer able to run Python 3.12+, Node.js 20+ and PostgreSQL 15+
+(or Docker). Production runs on managed serverless hosting: a Vercel
+Python function in the \code{sin1} region with a 30-second limit and a
+Neon PostgreSQL database. Table~\ref{tab:sw} lists the software stack.
+
+
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption[Software stack.]{Software stack. Backend versions are those pinned in \code{requirements.txt} for production; frontend versions are the ranges in \code{package.json}.}
+\label{tab:sw}
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}L{5.4cm}Y@{}}
+\toprule
+\textbf{Layer} & \textbf{Component and version} & \textbf{Role}\\
+\midrule
+Language runtimes & Python 3.12+; Node.js 20+ & Backend; frontend build and tests\\
+Web framework & FastAPI 0.165, Starlette 1.10 & Routing, validation, OpenAPI~\cite{ramirez2024fastapi}\\
+Data access & SQLAlchemy 2.1, psycopg 3.3, Alembic & ORM, driver, migrations~\cite{bayer2024sqlalchemy}\\
+Validation & Pydantic 2.14, pydantic-settings 2.16, email-validator & Request schemas, configuration\\
+Security & bcrypt 5.0 & Password hashing~\cite{provos1999bcrypt}\\
+Database & PostgreSQL 15 or later (\code{citext}, \code{gen\_random\_uuid}) & Persistence and constraints~\cite{postgres2024}\\
+Frontend & React 18.3, React Router 6.28, Framer Motion 11, TypeScript 5.6, Vite 5.4 & Single-page application~\cite{react2024}\\
+Testing & pytest, httpx, Vitest 2.1, React Testing Library, jsdom & Automated tests\\
+Quality & Ruff, ESLint 9, TypeScript compiler & Lint and type checks\\
+Payments & Razorpay Orders API, Checkout (optional) & Gateway top-ups~\cite{razorpay2026orders}\\
+Hosting & Vercel, Neon & Production~\cite{vercel2026functions,neon2026}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{User Roles and Permissions}
+\label{sec:roles}
+
+CampusGig stores only two roles, STUDENT and ADMIN. Poster and worker
+are capacities that the system determines for each request by comparing
+the requester with the poster of the gig or the worker of the contract;
+no stored role is consulted. An administrator is also an ordinary
+account and can post and apply like any student.
+Table~\ref{tab:permissions} gives the permission matrix as implemented.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption[Permission matrix as implemented.]{Permission matrix as implemented (C create, R read, U update; ``own'' limits to the requester's records).}
+\label{tab:permissions}
+\begin{tabularx}{\textwidth}{@{}Y*{5}{>{\centering\arraybackslash}p{1.35cm}}@{}}
+\toprule
+\textbf{Operation} & \textbf{Visitor} & \textbf{Student} & \textbf{Poster} & \textbf{Worker / applicant} & \textbf{Admin}\\
+\midrule
+Register, log in & C & -- & -- & -- & --\\
+Browse open gigs, view reputation & -- & R & R & R & R\\
+Read a gig that is not open & -- & -- & R own & -- & R\\
+Post a gig, apply or bid & -- & C & C & C & C\\
+Edit or withdraw a gig & -- & -- & U own & -- & --\\
+Counter-offer, award, decline & -- & -- & U own & -- & --\\
+Withdraw application, accept counter & -- & -- & -- & U own & --\\
+Read contract and its history & -- & -- & R own & R own & R$^{\ast}$\\
+Upload deliverable & -- & -- & -- & C own & --\\
+Confirm, request revision & -- & -- & U own & -- & --\\
+Raise a dispute & -- & -- & C own & C own & --\\
+Resolve a dispute & -- & -- & -- & -- & U (not a party)\\
+Rate the counterparty & -- & -- & C settled & C settled & --\\
+Own wallet, top-up & -- & R, C & R, C & R, C & R, C\\
+Take down an open gig & -- & -- & -- & -- & U\\
+Grant or revoke administrator & -- & -- & -- & -- & U (not self)\\
+Read audit log, run reconciliation & -- & -- & -- & -- & R, C\\
+See other students' email addresses & -- & -- & -- & -- & R\\
+\bottomrule
+\end{tabularx}
+\par\footnotesize $^{\ast}$ Through the dispute case view, which includes signed download links for deliverables.
+\end{table}
+
+\section{Use-Case Analysis}
+\label{sec:usecases}
+
+Figure~\ref{fig:usecase} shows the use cases of the final system. Each
+actor is associated with the band of use cases beside it. Poster and
+worker specialise the student actor, so they inherit the student's use
+cases. The scheduler is the timeout sweeper, an actor with no user
+behind it. Five use cases move money, and each \emph{includes} the
+single operation that posts a balanced ledger transaction together with
+its audit entry. Unlike the design-stage diagram (Appendix~\ref{app:uml}),
+it omits email verification and category screening, which were not
+built.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/usecase.tex}}
+  \caption[Use-case diagram.]{Use-case diagram of the implemented system. An association
+    from an actor to a band applies to every use case in the band;
+    dashed arrows are \guillemotleft include\guillemotright{}
+    relationships.}
+  \label{fig:usecase}
+\end{figure}
+
+Table~\ref{tab:usecases} summarises the principal use cases.
+
+{\small
+\begin{longtable}{@{}L{1.15cm}L{2.3cm}L{2.3cm}L{3.45cm}L{3.75cm}@{}}
+\caption{Principal use cases.}\label{tab:usecases}\\
+\toprule
+\textbf{ID} & \textbf{Use case} & \textbf{Actor} & \textbf{Precondition} & \textbf{Outcome}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Use case} & \textbf{Actor} & \textbf{Precondition} & \textbf{Outcome}\\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+UC-01 & Register & Visitor & Address on \code{thapar.edu}; unused email and roll number & Student account and two ledger accounts; no session\\
+UC-02 & Log in & Visitor & Account not locked & Session cookie issued\\
+UC-03 & Post gig & Student & Signed in & Open gig on the board\\
+UC-04 & Apply or bid & Worker & Gig open and not their own & Application in APPLIED, with optional bid\\
+UC-05 & Counter-offer & Poster & Application pending & Counter price recorded; binds only if accepted\\
+UC-06 & Award applicant & Poster & Application pending; available balance covers the price & Contract ACCEPTED, funds held, gig closed, others rejected\\
+UC-07 & Upload deliverable & Worker & Contract ACCEPTED or REVISION & Contract DELIVERED; 72-hour review window starts\\
+UC-08 & Request revision & Poster & DELIVERED; revisions left & Contract REVISION\\
+UC-09 & Confirm delivery & Poster & DELIVERED & Contract RELEASED; worker paid\\
+UC-10 & Raise dispute & Poster or worker & DELIVERED & Contract DISPUTED; funds stay held\\
+UC-11 & Resolve dispute & Administrator & DISPUTED; not a party & RELEASED, REFUNDED or SPLIT\\
+UC-12 & Settle on timeout & Scheduler & DELIVERED past window, or ACCEPTED past deadline & RELEASED, or DISPUTED\\
+UC-13 & Rate counterparty & Poster or worker & Contract settled; not yet rated & Rating stored; reputation changes\\
+UC-14 & Top up wallet & Student & Signed in & Razorpay payment, or simulated value, credited once\\
+UC-15 & Take down gig & Administrator & Gig open & Gig TAKEN\_DOWN; pending applicants declined\\
+UC-16 & Run reconciliation & Administrator & -- & Ten-check report; run audited\\
+UC-17 & Change role & Administrator & Target is not themselves & Role changed and audited\\
+\end{longtable}
+}
+
+\subsection*{Detailed use case: UC-06 Award applicant}
+
+\begin{description}[leftmargin=2.8cm, style=nextline, itemsep=1pt]
+\item[Primary actor] Poster of the gig.
+\item[Preconditions] The poster is signed in; the gig is OPEN; the
+  application is APPLIED; the poster's available balance is at least
+  the applicant's current price (bid, accepted counter-offer, or posted
+  budget).
+\item[Main scenario]
+  1.~The poster selects \emph{Accept} on an applicant.
+  2.~The client sends \code{PATCH /applications/\{id\}} with status
+  ACCEPTED and an idempotency key.
+  3.~The server locks the gig, re-reads the application and checks
+  ownership and the transition.
+  4.~It creates the contract with frozen terms, moves it from OPEN to
+  ACCEPTED and records the history row.
+  5.~It holds the price in escrow.
+  6.~It closes the gig and rejects every other pending application.
+  7.~It commits and returns the accepted application.
+\item[Extensions]
+  3a.~Not the poster: 403. 3b.~Application no longer pending: 409.
+  5a.~Insufficient balance: 409 \code{insufficient\_funds}; nothing is
+  changed. 2a.~The same key is retried: the stored response is replayed
+  and no second hold occurs.
+\item[Postconditions] Exactly one contract and one hold exist for the
+  gig; the audit log records the hold.
+\end{description}
+
+\section{Constraints, Assumptions and Dependencies}
+
+\begin{itemize}[itemsep=1pt]
+\item \textbf{PostgreSQL-specific schema:} \code{citext},
+  \code{gen\_random\_uuid()}, generated columns, partial unique
+  indexes and deferrable PL/pgSQL triggers would need replacing on
+  another engine.
+\item \textbf{No payouts:} money can enter through Razorpay but cannot
+  leave, and the regulatory obligations of holding funds for others are
+  outside the project's reach~\cite{rbi2020pa}.
+\item \textbf{Serverless limits:} a 4.5\,MB request body (so 4\,MB file
+  caps), no background thread, one scheduled run per day on the free
+  plan, and a single region (Singapore, \code{sin1}).
+\item \textbf{Borrowed identity:} the institute controls the domain;
+  the platform cannot prove a registrant controls the address.
+\item \textbf{Assumptions:} an institute email address identifies exactly one student;
+  transport is encrypted in production; gigs stay few enough for
+  pattern-matching search (NFR-4); administrators act in good faith.
+\item \textbf{Dependencies:} the deployment depends on Vercel (static hosting, Python
+  functions, rewrites, cron) and Neon (PostgreSQL with a connection
+  pooler); gateway top-ups depend on Razorpay's Orders API, Checkout
+  script and webhooks.
+\end{itemize}

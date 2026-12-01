@@ -1,0 +1,661 @@
+% =====================================================================
+\chapter{Implementation and Development}
+\label{ch:implementation}
+% =====================================================================
+
+This chapter records how the work was organised and then describes
+fifteen modules: for each, its purpose, workflow, backend and frontend
+implementation, tables and enforced rules. Screenshots are in
+Section~\ref{sec:walkthrough}.
+
+\section{Development Process}
+
+The project followed an incremental process~\cite{sommerville2016se}:
+the eight milestones of the project plan~\cite{campusgig2026arch} were
+built in order, and each ended with its tests run and reported before
+the next began. Table~\ref{tab:history} gives the timeline. The dates
+are those recorded in the project plan and in the \code{Create Date}
+headers of the Alembic migrations; the Git history itself was not part
+of the archive examined for this report.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Development timeline.}
+\label{tab:history}
+\begin{tabularx}{\textwidth}{@{}L{2.4cm}L{2.6cm}Y@{}}
+\toprule
+\textbf{Date} & \textbf{Milestone} & \textbf{Outcome (migrations)}\\
+\midrule
+Aug--Sep 2026 & Proposal, SRS, M1--M3 (first pass) & Authentication, gig board, applications, profiles; email verification built then removed (0001--0003, dated 8 Sep)\\
+28 Oct 2026 & M4 & Contracts, status history, guarded transitions (0004)\\
+3 Nov 2026 & M5, M6 & Escrow on a double-entry ledger, idempotency keys, wallet; deliverables, revisions, disputes, rulings, sweeper (0005, 0006)\\
+29 Nov 2026 & M2, M3 completion & Gig edit and withdrawal, application withdrawal, bids and counter-offers (0007)\\
+29 Nov 2026 & M7, M8 & Ratings and derived reputation; takedowns, reconciliation, audited roles, audit log, statistics (0008, 0009)\\
+29 Nov 2026 & Deployment & Database file storage, serverless configuration, Vercel and Neon (0010)\\
+1 Dec 2026 & Payments & Razorpay orders, Checkout and webhook; gateway order reference on ledger transactions (0011)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+By \code{wc -l}, the backend has about 7\,700 lines of Python (with two
+seeders), 4\,200 of tests and 1\,380 of migrations; the frontend about
+6\,750 of TypeScript, 2\,570 of CSS and 1\,670 of tests.
+
+% ---------------------------------------------------------------------
+\section{Module 1: Registration, Authentication and Session Management}
+\label{sec:impl-auth}
+
+\paragraph{Purpose and workflow.} Admit only institute students and give
+them revocable sessions: sign up, log in, use the application, log out
+(Figure~\ref{fig:seq-auth}).
+
+\paragraph{Backend.} \code{auth\_service.assert\_institutional\_email}
+normalises the address with \code{strip().lower()}, splits it on the
+\emph{last} \code{@} and compares the whole domain for equality with the
+configured \code{thapar.edu}:
+
+\begin{lstlisting}[language=Python]
+local, separator, domain = email.strip().lower().rpartition("@")
+if not separator or not local or domain != settings.allowed_email_domain:
+    raise EmailDomainNotAllowed()
+\end{lstlisting}
+
+Suffix matching is avoided deliberately: \code{endswith("thapar.edu")}
+would accept \code{x@fakethapar.edu}, and no suffix rule rejects
+\code{x@thapar.edu.fake.com}. Passwords are hashed with bcrypt at cost
+12~\cite{provos1999bcrypt}. Login creates a token with
+\code{secrets.token\_urlsafe(32)} (256 bits) and stores only its SHA-256.
+Unknown emails and wrong passwords return the same 401 body, and an
+unknown email still costs one bcrypt verification against a cached
+dummy hash so that the timing does not reveal which case occurred.
+Ten consecutive failures set \code{locked\_until} fifteen minutes ahead;
+a successful login resets the counter. Logout deletes the session row
+and clears the cookie.
+
+\paragraph{Cookie.} \code{campusgig\_session} is set with
+\code{HttpOnly}, \code{SameSite=Lax}, \code{Path=/},
+\code{Max-Age} equal to the session lifetime (seven days by default)
+and \code{Secure} when \code{ENVIRONMENT=production}. CORS allows only
+the configured origins and never uses a wildcard with credentials. The
+application refuses to start in production while the development
+default \code{AUTH\_SECRET} is configured.
+
+\paragraph{Frontend, database and rules.} The signup and login pages
+validate input locally with the server's rules; \code{AuthProvider}
+restores the session on load and clears it on any 401. Registration
+writes \code{users} and the student's AVAILABLE and HELD accounts in one
+transaction; login writes \code{sessions}. Passwords are 8 characters
+to 72 bytes with a letter and a digit. The registration schema has no
+role field, so administrators cannot be created by registration (BR-7).
+
+\paragraph{Not implemented.} Email ownership verification was built in
+Milestone~1 and removed on request (migration 0002), so the domain check
+is the whole of the access control (NFR-9).
+
+% ---------------------------------------------------------------------
+\section{Module 2: Student Profiles}
+\label{sec:impl-profile}
+
+\paragraph{Purpose.} Give a poster the information needed to judge an
+applicant.
+
+\paragraph{Backend and storage.} \code{GET} and \code{PATCH /profile}
+read the profile and set or clear a description of up to 1000
+characters. \code{POST /profile/avatar} and \code{/profile/resume}
+accept multipart uploads. \code{storage\_service} decides the type from
+the file's leading bytes, never from the browser's declared content
+type (JPEG, PNG, GIF or WEBP signatures for pictures, \code{\%PDF-} for
+resumes), enforces the size cap while reading, and stores the file
+under a random 32-hexadecimal-character name such as
+\code{avatars/<uuid>.png}~\cite{owasp2023upload}. Only that relative
+path is stored on the user row, so the storage backend can change
+without a data migration. A replacement is recorded before the old file
+is deleted (FR-5.7).
+
+\paragraph{Serving and frontend.} \code{GET /media/\{path\}} requires a
+session, accepts only generated paths and sends \code{nosniff}. The
+profile page (Figure~\ref{fig:ui-profile}) reads upload limits from the
+API, so it shows the production limit rather than a hard-coded value.
+
+% ---------------------------------------------------------------------
+\section{Module 3: Gig Creation and Management}
+\label{sec:impl-gigs}
+
+\paragraph{Purpose and workflow.} Any student posts a gig from the
+sidebar dialog; it appears on the board; while open and unawarded the
+poster may edit or withdraw it.
+
+\paragraph{Backend.} \code{GigCreate} validates a title of 5 to 200
+characters, a description of 20 to 5000, one of eight categories, a
+budget greater than zero and at most \Rs 10,00,000 with two decimal
+places, a future deadline and an optional duration of 1 to 365 days.
+The poster is always the session user and the state is always OPEN;
+neither field exists in the request schema (FR-2.3). \code{GET /gigs}
+returns open gigs filtered by free text (a case-insensitive pattern
+match over title and description), category, budget range and latest
+deadline, sorted by newest, deadline or budget in either direction,
+with page sizes from 1 to 50. An inverted budget range or unknown sort
+order is rejected. \code{PATCH /gigs/\{id\}} and
+\code{POST /gigs/\{id\}/withdraw} first lock the gig row, the same lock
+an award takes, so an edit cannot race an award; withdrawal moves the
+gig to WITHDRAWN and declines its pending applications. If the budget
+is edited, applicants who applied at the posted budget now offer the
+new budget, while those who named their own price keep it.
+
+\paragraph{Frontend and database.} The gig board
+(Figure~\ref{fig:ui-board}) and \emph{My Gigs} page present these
+operations. \code{gigs} has CHECK constraints on title, budget and
+duration and an index on \code{(state, created\_at DESC)} for the
+default listing (NFR-3). States are OPEN, CLOSED (awarded), WITHDRAWN
+and TAKEN\_DOWN; only OPEN gigs are listed or accept applications.
+
+% ---------------------------------------------------------------------
+\section{Module 4: Applications and Bidding}
+\label{sec:impl-apps}
+
+\paragraph{Backend.} \code{POST /gigs/\{id\}/apply} accepts an optional
+message of up to 1000 characters and an optional \code{bid\_paise},
+a strict positive integer of at most \Rs 10,00,000. A null bid means
+the posted budget. Applying to a missing gig, one's own gig or a
+non-open gig yields distinct errors, and a second application by the
+same student fails on the database's unique constraint rather than on a
+check-then-insert (FR-4.3). The poster's decision,
+\code{PATCH /applications/\{id\}}, is described in
+Section~\ref{sec:impl-contracts} because accepting creates the
+contract. Declining moves the application to REJECTED.
+\code{POST /applications/\{id\}/withdraw} lets the applicant, and only
+the applicant, withdraw a pending application (FR-4.8); WITHDRAWN is
+terminal.
+
+\paragraph{Application statuses.} APPLIED may become ACCEPTED or
+REJECTED by the poster, or WITHDRAWN by the applicant. ACCEPTED becomes
+COMPLETED only when the contract pays the worker by release or split; a
+refunded contract leaves the application ACCEPTED. All other changes are
+refused with 409.
+
+\paragraph{Frontend and database.} The gig detail page
+(Figure~\ref{fig:ui-detail}) has an apply panel with an optional bid
+and, for the poster, the applicants with bids, counter-offers and
+reputation badges. The \emph{Applied} page's ``earned'' card is read
+from the ledger, not from application status. \code{applications}
+carries \code{bid\_paise}, \code{counter\_paise}, the unique
+\code{(gig\_id, applicant\_id)} and an index on
+\code{(applicant\_id, status)}.
+
+% ---------------------------------------------------------------------
+\section{Module 5: Counter-Offers and Negotiation}
+\label{sec:impl-counter}
+
+\paragraph{Purpose and workflow.} Agree a price other than the budget
+without binding either side to an amount it did not accept (FR-4.9):
+the poster proposes a counter price on a pending application, and the
+applicant may accept it, making it their bid, or ignore it.
+
+\paragraph{Backend.} \code{POST /applications/\{id\}/counter} is
+poster-only and valid only while the application is pending and the gig
+open; it sets \code{counter\_paise}. \code{POST
+/applications/\{id\}/accept-counter} is applicant-only; it copies the
+counter into \code{bid\_paise} and clears the counter, or returns 409
+\code{no\_counter\_offer} if there is none. Both operations take the gig
+row lock first and re-read the application, so they cannot interleave
+with an award.
+
+\paragraph{Key decision.} A counter-offer binds only once the applicant
+accepts it. Until then an award uses the applicant's own price, exposed
+by the model property \code{Application.offer\_paise} (the bid if
+present, otherwise the budget converted to paise). Neither party can
+therefore be charged or paid an amount they did not agree to.
+
+% ---------------------------------------------------------------------
+\section{Module 6: Contract Generation and Lifecycle Management}
+\label{sec:impl-contracts}
+
+\paragraph{Purpose.} Turn an accepted application into an agreement
+with frozen terms and a lifecycle that cannot be bypassed.
+
+\paragraph{Award workflow.} When the poster accepts an applicant,
+\code{application\_service.decide} runs inside the idempotency runner
+(Figure~\ref{fig:seq-award}). It locks the gig row and re-reads the
+application, because another request may have changed it meanwhile;
+checks that the requester is the poster and that APPLIED to ACCEPTED is
+allowed; calls \code{contract\_service.create\_for\_award}, which inserts
+a contract with the gig's terms and the applicant's offer price, locks
+it, applies transition~1 and writes the first history row; calls
+\code{escrow\_service.hold} (Module~7); closes the gig and rejects the
+other pending applications; and commits once with the stored idempotent
+response. Any failure, including a lack of funds, rolls the whole award
+back.
+
+\paragraph{State machine.} All later edges go through
+\code{apply\_transition} and the transition table of
+Section~\ref{sec:state-machine}.
+
+\paragraph{Access.} \code{lock\_for\_participant} locks the contract and
+then checks that the requester is its poster or worker; a stranger
+receives 404 rather than 403, so contract identifiers cannot be probed.
+
+\paragraph{Frontend and database.} The contract page
+(Figure~\ref{fig:ui-contract}) shows the terms, escrow, deliverables,
+the actions allowed for the current user and state, ratings and
+history. \code{contracts}, with unique \code{gig\_id} and
+\code{application\_id}, a composite foreign key to the selected
+application, and partial indexes supporting the sweeper's two scans;
+\code{contract\_status\_history}, append-only by trigger, with a
+nullable actor for system transitions.
+
+% ---------------------------------------------------------------------
+\section{Module 7: Wallet, Payments and Escrow Management}
+\label{sec:impl-escrow}
+
+\paragraph{Purpose.} Bring value into a student's wallet, hold the
+agreed amount while the work is done, and pay it out exactly once.
+
+\paragraph{Wallet.} \code{GET /wallet} returns the available and held
+balances in paise and, when Razorpay is configured, the public Razorpay
+key identifier, which tells the page which top-up mode to use.
+\code{GET /wallet/entries} returns the student's ledger entries, newest
+first, paginated.
+
+\subsection*{Top-ups through Razorpay}
+\label{sec:impl-payments}
+
+\paragraph{Mode selection.} \code{payment\_service.enabled()} is true
+when both \code{RAZORPAY\_KEY\_ID} and \code{RAZORPAY\_KEY\_SECRET} are
+set; the simulated deposit endpoint then refuses with 409
+\code{simulated\_deposits\_disabled}. Without keys, development and the
+test suites use simulated top-ups.
+
+\paragraph{Creating an order.} \code{POST /wallet/payments/orders}
+validates an amount of at least \Rs 1 (Razorpay's minimum of 100
+paise~\cite{razorpay2026orders}) and at most \Rs 10,00,000, then calls
+Razorpay's \code{POST /v1/orders} with HTTP Basic authentication using
+the key identifier and secret, the amount in paise, the currency INR and
+a \code{notes.user\_id} tag naming the student. The secret never leaves
+the server. The response gives the browser the public key, the order
+identifier and the amount.
+
+\paragraph{Paying.} \code{lib/razorpay.ts} loads \code{checkout.js} on
+the first top-up and opens Checkout, where the student pays by UPI QR
+code, UPI app or card; dismissing it posts nothing.
+
+\paragraph{Confirming.} The page then calls
+\code{POST /wallet/payments/confirm} with the order identifier, which
+must match Razorpay's identifier pattern because it is placed in a
+gateway URL. The server fetches the order with \code{GET
+/v1/orders/\{id\}} and refuses with 404 if the order's
+\code{notes.user\_id} is not the session user, so a student cannot
+claim someone else's payment. It then calls \code{credit\_order}.
+Instead of verifying the signature Checkout
+returns~\cite{razorpay2026security}, the server asks Razorpay for the
+order's state with its secret, which is equally authoritative and
+independent of the browser.
+
+\paragraph{Crediting once.} \code{credit\_order} returns false while the
+order is not \code{paid}. Otherwise it checks whether a ledger
+transaction already carries the order identifier in
+\code{external\_ref}; if not, it posts a DEPOSIT of
+\code{amount\_paid} to the user named in the order's notes and commits.
+The amount and owner therefore always come from Razorpay's copy of the
+order, never from the browser. Migration 0011 adds
+\code{external\_ref} with a partial unique index, so if the browser and
+the webhook credit the same order at the same moment, the second insert
+fails, is rolled back and is treated as success.
+
+\paragraph{Webhook.} \code{POST /wallet/payments/webhook} is hidden from
+the API document and is authenticated by signature, not by session. It
+reads the raw body, computes HMAC-SHA256 with
+\code{RAZORPAY\_WEBHOOK\_SECRET} and compares it in constant time with the
+\code{X-Razorpay-Signature} header, as Razorpay
+specifies~\cite{razorpay2026webhooks}; a missing secret or signature, or
+a mismatch, returns 403. For an \code{order.paid} event it passes the
+order entity to \code{credit\_order}, which covers a student whose tab
+closed after paying.
+
+\paragraph{Failure handling.} Razorpay errors 400 and 404 map to 404
+\code{payment\_not\_found}; other HTTP errors, network errors and
+timeouts (15 seconds) map to 502 \code{payment\_gateway\_error}. A paid
+order whose user no longer exists is logged and left uncredited for a
+manual refund.
+
+\subsection*{Simulated top-ups}
+
+With no gateway configured, \code{POST /wallet/deposits} posts a
+DEPOSIT from the PLATFORM account to the student's AVAILABLE account. It
+requires an \code{Idempotency-Key}, and a single deposit is capped at
+\Rs 10,00,000. The wallet page keeps one key per top-up attempt, so a
+retried click cannot deposit twice, and states that no real money moves.
+
+\subsection*{Escrow}
+
+\paragraph{Hold.} \code{escrow\_service.hold} refuses a contract that
+already has ledger transactions, locks the poster's AVAILABLE account
+row, reads its balance, refuses with 409 \code{insufficient\_funds} if
+the balance is below the agreed amount, and posts ESCROW\_HOLD
+($-A$ available, $+A$ held). Locking the account row serialises every
+debit against it, so two awards by the same poster cannot both spend
+the same balance.
+
+\paragraph{Settlement.} \code{release}, \code{refund} and \code{split}
+are one function with different worker shares $w$, $0 \le w \le A$ in
+whole paise, on a contract that still has its full hold. It locks the
+poster's HELD account and writes one transaction that removes $A$ from
+it and credits $w$ to the worker and $A-w$ to the poster (omitting zero
+entries), named ESCROW\_RELEASE ($w=A$), ESCROW\_REFUND ($w=0$) or
+ESCROW\_SPLIT. Value released to a worker stays in the worker's wallet,
+where it can fund the worker's own awards; there is no payout to a bank.
+
+\paragraph{Idempotency.} \code{idempotency\_service.run} implements the
+claim-then-commit protocol of Figure~\ref{fig:seq-award}. Keys are
+scoped per user; the stored fingerprint is the SHA-256 of the endpoint
+and the canonical JSON body; the same key with a different body returns
+422 \code{idempotency\_key\_reused}; and a failed operation rolls back its
+claim so the client may retry. Gateway top-ups need no key because the
+Razorpay order identifier plays the same role.
+
+% ---------------------------------------------------------------------
+\section{Module 8: Double-Entry Ledger}
+\label{sec:impl-ledger}
+
+\paragraph{Purpose.} Record every movement of value so that balances
+can be derived and history cannot be rewritten (F7).
+
+\paragraph{Backend.} \code{ledger\_service.post} is the only function
+that writes ledger transactions:
+
+\begin{lstlisting}[language=Python]
+if len(entries) < 2:
+    raise ValueError("A ledger transaction needs at least two entries.")
+if any(type(amount) is not int or amount == 0 for _, amount in entries):
+    raise ValueError("Ledger amounts must be non-zero whole paise.")
+if sum(amount for _, amount in entries) != 0:
+    raise ValueError("A ledger transaction must sum to zero.")
+\end{lstlisting}
+
+It inserts the transaction and entries and an audit entry named after
+the reason (for example \code{LEDGER\_ESCROW\_HOLD}), and never commits:
+the caller commits the ledger effect with the change that caused it.
+
+\paragraph{Database.} Migration 0005 creates the ledger tables and the
+triggers summarised in Table~\ref{tab:defence}: deferred constraint
+triggers re-check balance and solvency at COMMIT, so a half-written
+transaction cannot be committed even by code that bypasses
+\code{post}, and row and statement triggers make the tables
+append-only. Balances are \code{SUM(amount\_paise)} over an account's
+entries; no balance column exists. A transaction carries its reason,
+the contract (required for every reason except DEPOSIT, by CHECK
+constraint), the acting user (null for the sweeper; the paying student for a deposit) and,
+for a gateway deposit, the Razorpay order identifier.
+
+% ---------------------------------------------------------------------
+\section{Module 9: Deliverable Submission and Verification}
+\label{sec:impl-delivery}
+
+\paragraph{Purpose.} Let the worker submit files as evidence and make
+sure that what is recorded is exactly what was stored (FR-8.1).
+
+\paragraph{Workflow.} The three-step protocol of
+Figure~\ref{fig:seq-delivery}:
+
+\begin{enumerate}
+\item \textbf{Ticket.} The worker requests
+  \code{POST} \path{/contracts/{id}/deliverables/upload-url}. The service
+  checks that the requester is the worker and that the contract is
+  ACCEPTED or REVISION, generates a key of the form
+  \path{contracts/<contract-hex>/<random-hex>}, and returns a URL to
+  \path{/api/v1/storage/<key>} with an expiry 300 seconds ahead and a
+  signature. The signature is an HMAC-SHA256~\cite{rfc2104} over the
+  method, key, expiry and file name, using a key derived from
+  \code{AUTH\_SECRET} with a fixed prefix so the session secret is
+  never used directly for a second purpose.
+\item \textbf{Upload.} The browser computes the file's SHA-256 with
+  WebCrypto and sends the bytes with \code{PUT} to the signed URL. The
+  storage endpoint needs no session: like a presigned object-store URL,
+  the signature is the permission. It verifies the signature and expiry,
+  rejects a declared length above the cap before reading the body, then
+  streams the body while counting and hashing it. Storage is
+  \emph{write-once}: on disk the file is written to a temporary name and
+  hard-linked into place, which fails if the key exists; in the
+  database backend an \code{INSERT \dots{} ON CONFLICT DO NOTHING
+  RETURNING} reports whether this request wrote the row. The response
+  is a receipt with the server-computed hash and size.
+\item \textbf{Submit.} The worker posts the key, the browser's hash, a
+  display file name and an optional note to
+  \code{POST} \path{/contracts/{id}/deliverables}. Under the contract lock the
+  service applies transition~2 or~4, confirms that the key belongs to
+  this contract, \emph{re-hashes the stored bytes} rather than trusting
+  the upload receipt, and refuses with 422 if the stored hash differs
+  from the claimed one. It then inserts the deliverable and sets the
+  confirmation deadline 72 hours ahead.
+\end{enumerate}
+
+\paragraph{Download and access restrictions.} \code{GET
+\dots/download-url} issues a fresh signed GET link only to the
+contract's parties or to an administrator. Files are always served as
+\code{application/octet-stream} attachments with \code{nosniff} and
+\code{no-store}, so an uploaded HTML or SVG file cannot execute script
+on the application's origin. The display file name is reduced to its
+last path segment and stripped of control characters; storage never
+uses it.
+
+\paragraph{Database and limits.} \code{deliverables} is append-only
+with a unique object key and a checked SHA-256 format; in production
+the bytes live in \code{stored\_files}, where a trigger forbids changing
+or deleting them. The limit is 25\,MB by default and 4\,MB in
+production; unsubmitted uploads are not cleaned up.
+
+% ---------------------------------------------------------------------
+\section{Module 10: Revision and Dispute Resolution}
+\label{sec:impl-disputes}
+
+\paragraph{Revisions.} \code{POST /contracts/\{id\}/revision} is
+poster-only. On a DELIVERED contract with fewer than
+\code{MAX\_REVISIONS} (2) revisions used, it applies transition~3,
+increments \code{revisions\_used} and clears the confirmation deadline.
+When the limit is reached the poster must confirm or dispute.
+
+\paragraph{Raising a dispute.} \code{POST /contracts/\{id\}/dispute}
+can be called by either party on a DELIVERED contract with a reason of
+10 to 2000 characters. It applies transition~7, creates the dispute row
+and clears the confirmation deadline. No money moves (BR-9). The
+sweeper creates a dispute with no raiser when a delivery deadline passes
+(Module~11).
+
+\paragraph{Resolution.} Administrators see a queue filtered by open,
+resolved or all, and a case view assembled from the contract terms, the
+status history, every deliverable with its size, SHA-256 and a fresh
+signed download link, and the dispute itself. The administrator
+compares a downloaded file's hash with the recorded one using any
+SHA-256 tool; the comparison is manual. \code{POST
+/admin/disputes/\{id\}/resolve} (Figure~\ref{fig:dispute}) takes an
+outcome, a note of 10 to 2000 characters and, for a split, the worker's
+share. \code{dispute\_service.resolve} locks the contract, refuses an
+administrator who is its poster or worker (BR-10), validates
+$0 < w < A$ for a split, applies transition 9, 10 or 11 under the lock
+(so a second ruling fails with 409), writes the settlement, marks the
+application COMPLETED unless the outcome is a refund, records the
+ruling on the dispute and writes a \code{DISPUTE\_RESOLVED} audit entry,
+all in one transaction. A trigger prevents a resolved dispute from ever
+being edited.
+
+% ---------------------------------------------------------------------
+\section{Module 11: Automatic Settlement and Background Processing}
+\label{sec:impl-sweeper}
+
+\paragraph{Review window.} To keep an unresponsive poster from holding
+funds indefinitely and to handle missed deadlines (FR-6.5, transitions
+6 and 8), each submission sets
+\code{confirmation\_deadline} to the submission time plus
+\code{CONFIRMATION\_WINDOW\_HOURS} (72). A revision or a dispute clears
+it; a resubmission sets it again.
+
+\paragraph{The sweep.} \code{sweeper\_service.sweep(now)} makes two
+passes (Figure~\ref{fig:sweeper}). The first selects DELIVERED contracts
+whose confirmation deadline has passed; the second selects ACCEPTED
+contracts whose delivery deadline has passed. Partial indexes serve both
+scans. Each contract is processed in its own transaction: the row is
+locked, its state and time are checked again, and then transition~6
+(release to the worker) or transition~8 (dispute with the system
+reason ``The delivery deadline passed without a deliverable being
+submitted.'') is applied. An exception on one contract is logged and
+does not stop the others; it is retried on the next pass.
+
+\paragraph{Racing the poster.} If the poster's confirmation takes the
+contract lock first, the sweeper blocks until it commits, then reads
+RELEASED, writes nothing and rolls back. If the sweeper wins, the
+poster's request then fails the state check with 409. Either way exactly
+one settlement occurs (FR-6.6), and the partial unique index on
+settlements would reject a second one even if the code were wrong.
+
+\paragraph{Triggers.} Locally, a daemon thread started by the API's
+lifespan runs a pass every \code{SWEEPER\_INTERVAL\_SECONDS} (60). On
+serverless hosting no thread survives a request, so with
+\code{SWEEPER\_ON\_REQUEST} an HTTP middleware runs a pass from an
+incoming API request when the last pass in that process is at least one
+interval old. A non-blocking lock ensures that only one request per
+process runs the pass; the request that runs it waits for it, others
+skip it, and failures are logged rather than raised. Vercel Cron also
+calls \code{GET /api/v1/internal/sweep} once a day at 03:00 UTC with a
+bearer secret compared in constant time; without a configured secret the
+endpoint is closed. \code{python -m app.jobs.sweeper -{}-once} runs one
+pass by hand.
+
+% ---------------------------------------------------------------------
+\section{Module 12: Ratings and Reputation}
+\label{sec:impl-ratings}
+
+\paragraph{Backend.} To build a track record from completed agreements
+only (FR-8.6, FR-8.7), \code{POST /contracts/\{id\}/ratings} accepts a
+score from 1 to 5 and an optional comment of up to 1000 characters from
+either party of a RELEASED, REFUNDED or SPLIT contract, once per party.
+The rating service locks the contract like every other contract action,
+determines the ratee as the other party, and maps a duplicate to 409
+\code{already\_rated}.
+
+\paragraph{Derived reputation.} Reputation is never stored.
+\code{rating\_service.summaries} recomputes it on every read with three
+grouped queries, regardless of how many students are requested: score
+counts by capacity (as worker or as poster), settled contracts as
+worker by status, and settled contracts as poster. The summary contains
+the overall and per-capacity averages, the score distribution, settled
+counts in each capacity, the number of settled contracts that paid the
+student as worker, and recent comments without the rater's identity.
+Because it is computed from ratings joined to settled contracts, it
+cannot drift from its source.
+
+\paragraph{Database.} \code{ratings} with CHECK constraints on score,
+comment length and self-rating, a unique \code{(contract\_id,
+rater\_id)}, an insert trigger that accepts a rating only on a settled
+contract between its poster and worker, and triggers that make ratings
+append-only.
+
+% ---------------------------------------------------------------------
+\section{Module 13: Administrative Dashboard}
+\label{sec:impl-admin}
+
+\paragraph{Overview and statistics.} \code{GET /stats}, available to any
+signed-in student, returns live counts: registered users and those who
+joined in the last seven days, open and total gigs, live and completed
+contracts, and the number and average of ratings.
+\code{GET /admin/stats} adds users by role, gigs by state, applications
+and contracts by status, open disputes, the total held in escrow and the
+total of all deposits (Figure~\ref{fig:ui-admin}).
+
+\paragraph{Takedowns.} \code{POST /admin/gigs/\{id\}/takedown} with a
+reason of 10 to 1000 characters locks the gig, refuses anything but an
+OPEN gig, sets TAKEN\_DOWN with the reason, administrator and time
+(all or none, by CHECK constraint), declines pending applications and
+writes \code{GIG\_TAKEN\_DOWN}. An awarded gig cannot be taken down
+because its money is in escrow and the dispute route is the correct way
+to unwind it.
+
+\paragraph{Users and roles.} \code{GET /admin/users} searches accounts
+by email, roll number or department and is the only place email
+addresses are visible. \code{POST /admin/users/\{id\}/role} grants or
+revokes ADMIN under a row lock and writes \code{ROLE\_CHANGED}; an
+administrator cannot change their own role, which also guarantees that
+the last administrator cannot be removed. The first administrator is
+bootstrapped with \code{python -m app.scripts.make\_admin <email>}, which
+refuses once any administrator exists unless \code{-{}-force} is given,
+and records the promotion in the audit log with no actor.
+
+\paragraph{Ledger reconciliation.}
+\label{sec:impl-recon}
+\code{POST /admin/reconciliation} runs ten checks in which every
+expected value is computed from the contracts and every actual value
+from the ledger: (1) all entries sum to zero; (2) no transaction has
+fewer than two entries or a non-zero sum; (3) the PLATFORM balance
+equals minus all deposits; (4) student AVAILABLE plus HELD balances
+equal all deposits; (5) total HELD equals the agreed amount of every
+live contract; (6) each contract's escrow matches its status (full
+amount while ACCEPTED, DELIVERED, REVISION or DISPUTED, zero once
+settled); (7) each poster's HELD balance equals their live contracts;
+(8) each contract has exactly one hold; (9) each contract was settled
+exactly as often as its status requires; and (10) no student account is
+below zero.
+Mismatching contracts and accounts are listed (up to 50 each), and each
+run writes \code{RECONCILIATION\_RUN} with the failed checks and totals.
+The checks catch what database rules cannot: the test suite writes a
+release that every trigger accepts but no contract justifies, and the
+report flags it (Section~\ref{sec:test-db}).
+
+% ---------------------------------------------------------------------
+\section{Module 14: Audit Logging}
+\label{sec:impl-audit}
+
+\paragraph{Implementation.} To record administrative and money-moving
+actions in a log the application cannot alter (NFR-20),
+\code{audit\_log} stores the actor (null for
+the system), an action name, a target type and identifier, and JSON
+details. Entries are written in the same database transaction as the
+action, so an action and its entry are committed together or not at
+all. The recorded actions are the five \code{LEDGER\_*} reasons,
+\code{DISPUTE\_RESOLVED}, \code{GIG\_TAKEN\_DOWN}, \code{ROLE\_CHANGED}
+and \code{RECONCILIATION\_RUN}. Because \code{ledger\_service.post} is
+the only writer of ledger transactions, no money can move unaudited.
+Triggers refuse UPDATE, DELETE and TRUNCATE on the table.
+\code{GET /admin/audit} filters by group (money or administration) or
+by action and is paginated (Figure~\ref{fig:ui-audit}).
+
+\paragraph{Boundary.} The log is tamper-resistant against the
+application, not against a database operator who disables triggers.
+
+% ---------------------------------------------------------------------
+\section{Module 15: Production Deployment}
+\label{sec:impl-deploy}
+
+Serverless hosting removes three things the development setup relied
+on (Figure~\ref{fig:deployment}); each was replaced behind a setting
+rather than by a rewrite.
+
+\paragraph{No persistent disk.} \code{STORAGE\_BACKEND} selects
+\code{local} (disk, used in development and tests) or \code{database},
+which keeps bytes in \code{stored\_files} (migration 0010) under the same
+keys, signatures and hashing. Only \code{storage\_service} and
+\code{object\_store} change behaviour. Avatars and resumes, previously a
+public static mount, are now served only to signed-in users.
+
+\paragraph{No background thread, short-lived connections, size limits.}
+The sweeper runs from requests and Vercel Cron (Module~11); row locks
+already made concurrent passes safe.
+\code{DATABASE\_POOL=null} opens a connection per request through Neon's
+pooler (SQLAlchemy \code{NullPool}) with psycopg prepared statements
+disabled, because transaction-mode pooling cannot keep them. Provider
+URLs of the form \code{postgres://} are rewritten to name the psycopg
+driver. Vercel limits a request body to 4.5\,MB, so production lowers
+the resume and deliverable limits to 4\,MB.
+
+\paragraph{Configuration.} \code{vercel.json} builds the SPA with an
+empty API base URL (same origin), deploys \code{api/index.py} as one
+Python function in \code{sin1} with a 30-second limit, rewrites API,
+media, health and documentation paths to it and every other path to
+\code{index.html}, adds \code{nosniff}, \code{Referrer-Policy} and
+\code{X-Frame-Options: DENY} headers, and schedules the daily cron.
+Runtime dependencies are pinned in \code{requirements.txt}; production
+settings live in Vercel, never in the repository
+(Appendix~\ref{app:config}).
+
+\paragraph{Release procedure.} Run \code{alembic upgrade head} against
+Neon's direct connection, then \code{vercel deploy -{}-prod}, so
+production uses the same eleven migrations as the tests. Gateway
+top-ups also need the \code{RAZORPAY\_*} variables and a Dashboard
+webhook for \code{order.paid}.

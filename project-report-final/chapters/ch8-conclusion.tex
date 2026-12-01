@@ -1,0 +1,133 @@
+% =====================================================================
+\chapter{Conclusion and Future Scope}
+\label{ch:conclusion}
+% =====================================================================
+
+\section{Project Summary}
+
+CampusGig set out to give small paid work between students of one
+institute a structured, accountable and protected home. The finished
+system lets a student with an \code{@thapar.edu} address post work, find
+work, negotiate a price, agree a contract whose terms are frozen, have
+the money held in escrow, deliver files whose hashes are verified, and
+be paid by confirmation, by timeout or by an administrator's ruling,
+after which both parties rate each other. Administrators can rule on
+disputes, take down prohibited gigs, manage roles and reconcile the
+ledger against the contracts, and every money movement and
+administrative action is recorded in an append-only audit log. Wallet
+top-ups can be paid through Razorpay and are credited exactly once. The
+application is deployed on Vercel and Neon, with its data and files
+persisting in the database.
+
+\section{Achievement of Objectives}
+
+Nine of the ten objectives are met in full, with evidence from tests
+that were re-executed for this report: 263 of 265 backend tests against
+PostgreSQL with the real migrations and all 69 frontend tests, together
+with clean type checking, linting and a production build
+(Table~\ref{tab:objectives}). The tenth, verification, is only partly
+met: two backend tests fail after the Razorpay increment because a
+response gained a field, and the performance figures rest on
+measurements whose scripts are not in the repository.
+
+\section{Major Technical Contributions}
+
+\begin{enumerate}
+\item \textbf{Accounting rules enforced in two layers.} A single
+  service function and deferred database triggers both require that
+  every ledger transaction balances and that no student account is
+  overdrawn, and the ledger tables are append-only.
+\item \textbf{A lifecycle that cannot be bypassed.} One transition table
+  and one function change contract status; row locks and partial unique
+  indexes guarantee one hold and one settlement per contract, even when
+  a confirmation races the sweeper.
+\item \textbf{Safe retries for money movements} through claimed and
+  stored idempotency keys scoped to each user.
+\item \textbf{A verifiable evidence chain}: write-once objects reached
+  through HMAC-signed links, server-side re-hashing before a deliverable
+  is accepted, immutable deliverables, history, ratings, rulings and
+  audit entries.
+\item \textbf{Reconciliation as an independent check}, which caught a
+  balanced but unjustified payment that every database rule accepted.
+\item \textbf{Derived rather than stored reputation}, which cannot drift
+  from the settled contracts it summarises.
+\item \textbf{Portable deployment}: the same code runs on a single
+  server and on serverless hosting, selected by configuration.
+\item \textbf{Gateway top-ups credited exactly once}, using only the
+  gateway's record of amount and owner and a unique index shared by the
+  browser and webhook paths.
+\end{enumerate}
+
+\section{Key Findings}
+
+\begin{itemize}
+\item A rule held in the database removes whole classes of defects, but
+  only a check that compares the ledger with the contracts can detect a
+  payment that is well-formed yet wrong. Both layers were needed.
+\item Deriving a figure on every read is simpler and safer than storing
+  and maintaining it when the query is cheap.
+\item Running the real system, against the real schema and the real
+  hosting platform, found defects that review and mocked tests did not.
+\item The layering chosen for the first three milestones carried all
+  eight without restructuring; the move to serverless hosting changed
+  only the storage modules, the engine setup and the sweeper trigger.
+\end{itemize}
+
+\section{Current Limitations}
+
+The principal limitations, detailed in Section~\ref{sec:limitations},
+are the absence of email ownership verification, money that can enter
+through Razorpay but cannot be paid out, a password policy behind current NIST guidance, no
+network-level rate limiting or upload scanning, settlement timing that
+depends on traffic in production, and performance and end-to-end
+evidence that is not reproducible from the repository.
+
+\section{Future Enhancements}
+\label{sec:future}
+
+\begin{enumerate}
+\item Reinstate email ownership verification (FR-1.17) before any use
+  beyond the laboratory, as the SRS acceptance criteria require.
+\item Align the password policy with NIST SP 800-63B-4 (length rather
+  than composition, and screening against known-breached passwords).
+\item Add per-network-address rate limiting on authentication endpoints
+  using a shared store (NFR-19), and malware scanning of uploads
+  (NFR-21).
+\item Commit the end-to-end and load-test scripts with their raw
+  results, and run them in continuous integration, so that NFR-5, NFR-6
+  and the main journeys are verified on every change.
+\item Reduce first-visit latency by returning the session and the first
+  page of gigs together, caching the first page at the edge, or keeping
+  an instance warm.
+\item Move settlement scheduling to a more frequent scheduler so that
+  review windows close on time without traffic.
+\item Add in-app notifications for status changes, make every page
+  describe money according to the configured mode, clean up orphan
+  uploads, and verify downloaded file hashes in the browser for
+  administrators.
+\item Express the permission matrix in one place (FR-2.9), add
+  category screening at posting time (FR-3.8), and adopt full-text
+  search when the gig table grows (NFR-4).
+\item Generate frontend types from the OpenAPI document so that client
+  and server schemas cannot diverge.
+\item Complete the money cycle: withdrawals to workers' bank accounts
+  through a payouts service, gateway refunds, and a reconciliation of
+  ledger deposits against Razorpay's settlement reports. Holding real
+  funds for other students would first need the regulatory position
+  settled, for example by keeping escrow with a licensed payment
+  aggregator~\cite{rbi2020pa}.
+\end{enumerate}
+
+\section{Final Conclusion}
+
+The first half of the project was about deciding what not to build: no
+payment button appeared until there was a ledger behind it. The second
+half showed that a ledger alone is not enough. A system that moves
+value must be able to prove afterwards that it moved it correctly, which is why the final milestone added an audit log
+that the application cannot edit and a report that checks the books
+against the contracts. CampusGig now implements the complete platform
+specified in its SRS apart from the items deliberately left out of
+scope, its automated tests pass on the real database schema, and its
+remaining gaps are documented. It provides a sound basis for a campus
+marketplace and, with the enhancements above, for a pilot beyond the
+laboratory.

@@ -1,0 +1,33 @@
+\begin{tikzpicture}
+  \def\xB{0}\def\xC{3.0}\def\xA{6.4}\def\xR{10.2}\def\xD{13.6}\def\bottom{14.6}
+  \seqhead{b}{\xB}{Student's\\browser}
+  \seqhead{c}{\xC}{Razorpay\\Checkout}
+  \seqhead{a}{\xA}{Wallet router +\\\code{payment\_service}}
+  \seqhead{r}{\xR}{Razorpay\\Orders API}
+  \seqhead{d}{\xD}{PostgreSQL}
+  \foreach \x in {\xB,\xC,\xA,\xR,\xD} {\seqlife{\x}{\bottom}}
+
+  \seqsep{0.8}{14.6}{1. Create order}
+  \seqmsg{\xB}{\xA}{1.75}{POST /wallet/payments/orders\\amount\_paise ($\geq$ 100)}
+  \seqmsg{\xA}{\xR}{2.5}{POST /v1/orders (Basic key:secret)\\amount, INR, notes.user\_id}
+  \seqret{\xR}{\xA}{3.0}{order\_id}
+  \seqret{\xA}{\xB}{3.6}{key\_id, order\_id, amount}
+
+  \seqsep{4.0}{14.6}{2. Pay}
+  \seqmsg{\xB}{\xC}{4.9}{load checkout.js;\\open(order\_id)}
+  \seqmsg{\xC}{\xR}{5.6}{payer pays by UPI QR, UPI app or card}
+  \seqret{\xC}{\xB}{6.3}{handler(): success}
+
+  \seqsep{6.7}{14.6}{3. Confirm from the browser}
+  \seqmsg{\xB}{\xA}{7.4}{POST /payments/confirm (order\_id)}
+  \seqmsg{\xA}{\xR}{8.0}{GET /v1/orders/\{order\_id\}}
+  \seqself{\xA}{8.2}{notes.user\_id = session user?\\status = paid?}
+  \seqmsg{\xA}{\xD}{9.5}{credit\_order(): DEPOSIT of amount\_paid with\\external\_ref = order\_id; COMMIT}
+  \seqret{\xA}{\xB}{10.2}{credited: true}
+
+  \seqsep{10.6}{14.6}{4. Webhook (also covers a closed tab)}
+  \seqmsg{\xR}{\xA}{11.55}{POST /payments/webhook, order.paid\\X-Razorpay-Signature}
+  \seqself{\xA}{11.6}{HMAC-SHA256 with webhook\\secret, constant-time compare}
+  \seqmsg{\xA}{\xD}{13.1}{credit\_order(): external\_ref already\\credited $\Rightarrow$ no-op}
+  \seqret{\xA}{\xR}{13.8}{200 \{ok: true\}}
+\end{tikzpicture}

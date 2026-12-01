@@ -1,0 +1,373 @@
+% =====================================================================
+\chapter{Testing and Validation}
+\label{ch:testing}
+% =====================================================================
+
+This chapter describes how CampusGig is tested, what the tests verify,
+and the results obtained when the suites were re-executed for this
+report. Only results that were reproduced, or that can be traced to
+evidence in the repository, are reported as results, including two
+backend failures introduced by the Razorpay increment. Activities that
+the project team reports but whose scripts are not in the repository
+are identified as such in Section~\ref{sec:not-executed}.
+
+\section{Testing Strategy}
+
+The strategy follows three principles from the SRS. First,
+\textbf{test against the real schema} (NFR-23): backend tests run on a
+real PostgreSQL database built with the project's own Alembic
+migrations, so a migration that does not match the models, or a broken
+downgrade, fails the suite. Second, \textbf{weight the tests toward
+rejection paths}: most tests assert that something is refused, such as
+a wrong domain, a stranger's request, an illegal transition, a forged
+signature or an unbalanced ledger. Third, \textbf{prove rules at the
+layer that owns them}: business rules through the API, database rules
+by writing to the database directly. Table~\ref{tab:test-levels} lists
+the levels.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Test levels and tools.}
+\label{tab:test-levels}
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}L{3.6cm}Y@{}}
+\toprule
+\textbf{Level} & \textbf{Tool} & \textbf{What it covers}\\
+\midrule
+Unit & pytest; Vitest & Pure functions: settings validation, URL normalisation, signing; client validation and paise parsing\\
+API integration & pytest with FastAPI \code{TestClient} & Full route, service, repository and database path for every endpoint group\\
+Concurrency & pytest with threads and barriers & Races between awards, deposits with one key, and confirmation versus the sweeper\\
+Database rules & pytest with raw SQL & Triggers, constraints and append-only tables, bypassing the services\\
+Frontend components & Vitest, React Testing Library, jsdom & Pages and components with the API client mocked\\
+Static analysis & Ruff; ESLint; \code{tsc -{}-noEmit} & Lint rules and type correctness\\
+Build & Vite & Production bundle compiles\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Test Environment and Execution}
+\label{sec:test-env}
+
+For this report, the complete backend and frontend suites were
+executed on 2 December 2026 in a clean Ubuntu 24.04 container built
+from the submitted repository, including the Razorpay increment, with
+Python 3.13.18, pytest 9.2.0, PostgreSQL 16.15, Node.js 22.23.5 and
+Vitest 2.1. The commands were \code{python -m pytest},
+\code{ruff check app tests}, \code{npm run typecheck}, \code{npm run
+lint}, \code{npx vitest run} and \code{npx vite build}. The backend
+dependencies resolved to the versions pinned for production
+(FastAPI 0.165.0, SQLAlchemy 2.1.9, psycopg 3.3.9, Pydantic 2.14.4,
+bcrypt 5.0.0).
+
+\paragraph{Harness.} \code{tests/conftest.py} points the application at
+a separate \code{<db>\_test} database, creates it if missing, runs
+\code{alembic downgrade base} followed by \code{alembic upgrade head} at
+the start of every session, and truncates all tables between tests. Payment tests replace the
+Razorpay client function with a fake, so no test calls the real gateway.
+The
+append-only tables refuse TRUNCATE, so the harness disables their user
+triggers only for the duration of the truncation. The sweeper thread is
+disabled and tests call the sweeper directly with a chosen clock. Uploads
+go to scratch directories that are removed between tests.
+
+\section{Results Summary}
+\label{sec:test-results}
+
+All frontend checks passed. Of the 265 backend cases, 263 passed and 2
+failed (Section~\ref{sec:failures}). Table~\ref{tab:test-summary} gives
+the counts by file as reported by the test runners; parameterised cases
+are counted individually.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Automated test results (re-executed 2 December 2026).}
+\label{tab:test-summary}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+\textbf{Area} & \textbf{File} & \textbf{Cases} & \textbf{Passed}\\
+\midrule
+Registration & \code{test\_registration.py} & 29 & 29\\
+Login and sessions & \code{test\_auth\_session.py} & 15 & 15\\
+Gig listing and detail & \code{test\_gigs.py} & 16 & 16\\
+Posting and applications & \code{test\_applications.py} & 28 & 28\\
+Gig edit, withdrawal, bids & \code{test\_gig\_edit\_and\_bids.py} & 23 & 23\\
+Profile and uploads & \code{test\_profile.py} & 12 & 12\\
+Contracts & \code{test\_contracts.py} & 5 & 5\\
+Escrow and ledger & \code{test\_ledger.py} & 28 & 26\\
+Razorpay top-ups & \code{test\_payments.py} & 8 & 8\\
+Platform account lookup & \code{test\_platform\_account.py} & 1 & 1\\
+Delivery and disputes & \code{test\_delivery.py} & 25 & 25\\
+Ratings and reputation & \code{test\_ratings.py} & 15 & 15\\
+Administration and audit & \code{test\_admin.py} & 31 & 31\\
+Production configuration & \code{test\_production.py} & 20 & 20\\
+Health and model & \code{test\_health\_and\_model.py} & 9 & 9\\
+\midrule
+\textbf{Backend (pytest, 255\,s)} & 15 files & \textbf{265} & \textbf{263}\\
+\midrule
+Validation rules & \code{validation.test.ts} & 16 & 16\\
+Wallet & \code{wallet.test.tsx} & 16 & 16\\
+Administration & \code{admin.test.tsx} & 9 & 9\\
+Bids and withdrawal & \code{bids.test.tsx} & 7 & 7\\
+Ratings & \code{ratings.test.tsx} & 5 & 5\\
+Authentication & \code{auth.test.tsx} & 4 & 4\\
+Delivery and rulings & \code{delivery.test.tsx} & 4 & 4\\
+Paginated lists & \code{myLists.test.tsx} & 4 & 4\\
+Contracts & \code{contracts.test.tsx} & 3 & 3\\
+Empty \emph{My Gigs} & \code{myGigsEmpty.test.tsx} & 1 & 1\\
+\midrule
+\textbf{Frontend (Vitest, 11.0\,s)} & 10 files & \textbf{69} & \textbf{69}\\
+\midrule
+TypeScript, ESLint, Vite build, Ruff & & -- & Clean\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The backend run also produced one warning, a deprecation notice from
+the Starlette test client; it does not affect any assertion. At the time
+of the SRS the suites held 103 backend and 20 frontend
+cases~\cite{campusgig2026srs}.
+
+\subsection*{Failing tests}
+\label{sec:failures}
+
+\code{test\_deposit\_credits\_available\_from\_the\_platform} and
+\code{test\_repeated\_deposit\_key\_replays\_instead\_of\_paying\_twice}
+fail with the same assertion error. The Razorpay increment added an
+optional \code{razorpay\_key\_id} field to the wallet balance schema.
+\code{GET /wallet} omits it when empty, but the simulated deposit
+endpoint, \code{POST /wallet/deposits}, returns the balance with
+\code{"razorpay\_key\_id": null}, while the tests compare the response
+with the exact pair of balances. The ledger behaviour these tests
+protect is correct: the deposit is credited, and the repeated key is
+replayed without a second deposit; only the response body has gained
+a field. The fix is either to omit empty fields from the deposit
+response, as the balance endpoint does, or to update the two expected
+bodies. As this report does not change application code, the failures
+are recorded as found.
+
+\section{Unit, Integration and Frontend Testing}
+
+\paragraph{Unit tests} cover pure functions: on the backend, the
+refusal to start in production with the default secret, the rewriting
+of \code{postgres://} URLs and time-bound storage signatures; on the
+frontend, the institutional email check (twelve cases including
+\code{student@fakethapar.edu} and \code{student@thapar.edu.fake.com}),
+the password rule, and the rupee-to-paise parser (thirteen cases,
+rejecting \code{1.234}, \code{1e3}, \code{0} and negatives, so no
+fractional paise can be produced in the browser).
+
+\paragraph{Integration tests} exercise every endpoint group through
+FastAPI's test client, which sends real HTTP requests through routing,
+validation, services, repositories and the database, then inspect the
+database. The award test, for example, asserts the frozen terms, the
+single OPEN to ACCEPTED history row, the rejected applicants and the
+change in the poster's available and held balances.
+
+\paragraph{Frontend tests} render pages with React Testing Library in
+jsdom with the API client mocked, and verify behaviour that matters for
+correctness: prices sent as whole paise, a failed simulated top-up or a
+confirmation retried with the \emph{same} idempotency key, a deliverable
+uploaded to its signed address before its hash is submitted, split
+rulings sent in paise, administrator links hidden from students, no
+rating offered before settlement, and anonymous visitors redirected to
+the login page.
+
+\section{Database Migration Testing}
+
+Each backend run downgrades the test database to an empty schema and
+upgrades it through all eleven migrations before any test runs. This
+verifies on every run that the migrations apply from scratch, that every
+downgrade works, and that the schema produced by the migrations is the
+one the models and tests expect. In the re-execution the migrations
+applied cleanly to PostgreSQL 16.15, which is within the supported
+``15 or later'' range. Tests such as
+\code{test\_email\_hash\_is\_generated\_by\_the\_database} and
+\code{test\_gig\_state\_survives\_as\_an\_enum} check properties that
+exist only in the migrated schema.
+
+\section{Authentication and Authorization Testing}
+
+Authentication tests cover the six rejected domains, case and
+whitespace normalisation, five weak passwords, duplicate emails that
+differ only in case, the absence of any secret in responses, the
+HttpOnly cookie, indistinguishable failures for unknown email and wrong
+password, lockout after repeated failures and its reset, logout
+invalidation, expired and forged cookies, and independent sessions per
+login. Authorization tests check, among others, that only the poster can
+list applicants or decide, that an applicant cannot promote their own
+application, that strangers receive 404 for contracts, that only the
+worker uploads and only the poster confirms, that students cannot reach
+any administrative endpoint, that an administrator cannot change their
+own role, and that an administrator who is a party cannot rule.
+
+\section{Payment Gateway Testing}
+
+\code{test\_payments.py} replaces the function that calls Razorpay with
+a fake that holds orders in memory and exercises the real routes,
+services and database. It checks that an order reported paid by both the
+browser and a signed \code{order.paid} webhook yields exactly one
+DEPOSIT; that a webhook alone credits a payment whose tab was closed;
+that a forged signature returns 403 and credits nothing; that confirming
+another student's order returns 404; that the simulated endpoint
+returns 409 when keys are configured; and that malformed order
+identifiers fail validation (422) before any gateway call.
+On the frontend, \code{wallet.test.tsx} verifies that with a
+key configured the page creates an order, opens Checkout and then
+confirms the order. The real Razorpay sandbox was not exercised during
+this evaluation.
+
+\section{Business Logic and Concurrency Validation}
+
+The escrow tests check each settlement's entries exactly: a release
+pays the worker and clears the hold, a refund returns it, and a split
+writes three entries that clear it. Four tests run real concurrent
+requests on separate threads and database sessions, synchronised with
+barriers so that both read the old state before either writes: two
+acceptances at once yield exactly one contract; two awards by a poster
+whose balance covers one yield one success; the same deposit key sent
+twice at once records one deposit; and a confirmation racing the
+sweeper settles exactly once.
+
+\section{Database Rule Testing}
+\label{sec:test-db}
+
+A group of tests bypasses the application and writes to the tables with
+raw SQL, to prove that the database itself refuses what the services
+would never attempt: an unbalanced ledger transaction (rejected at
+commit), an overdrawn student account, an update or delete on ledger
+rows, status history, ratings, deliverables and the audit log, a rating
+on an unsettled contract or between non-parties, and the deletion or
+modification of stored deliverable bytes. The reconciliation test then
+does the opposite: it writes a release that is perfectly balanced and
+therefore accepted by every database rule, but that no contract
+justifies, and asserts that the reconciliation report flags it. This
+demonstrates why both layers are needed.
+
+\section{Edge Cases and Error Handling}
+
+Edge cases covered include an empty result page; a page size above the
+cap; an inverted budget range and unknown sort orders; malformed UUIDs;
+a gig withdrawn while applicants are pending; editing a budget when some
+applicants have no bid; a counter-offer accepted when none exists; the
+revision limit; confirming twice with the same key; an upload link
+reused, tampered with, expired or exceeding the size limit; a submitted
+hash that differs from the stored file; a path-like display file name;
+a reconciliation on an empty platform; a rating with a blank comment
+stored as null; and a sweeper pass on a request that must not fail
+the request. Every failure is checked for the single error envelope and
+its stable error code.
+
+\section{Security-Related Validation}
+
+Table~\ref{tab:security-tests} maps security controls to the tests that
+verify them.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Security controls and their verifying tests.}
+\label{tab:security-tests}
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}Y@{}}
+\toprule
+\textbf{Control} & \textbf{Verifying tests (file)}\\
+\midrule
+Domain restriction & non-institutional domains rejected; case-insensitive and trimmed (registration)\\
+No secret disclosure & registration and login responses never leak secrets; profile never exposes credentials; listing never exposes poster email\\
+Session integrity & HttpOnly cookie; forged cookie 401; expired session rejected; logout invalidates (auth\_session)\\
+Enumeration resistance & nonexistent account indistinguishable from wrong password (auth\_session)\\
+Privilege escalation & role cannot be injected; poster and state cannot be set through payloads; students cannot assign roles (registration, applications, admin)\\
+Upload safety & content type header not trusted; PDF rejected as avatar and image as resume; oversized upload rejected (profile)\\
+Signed URLs & link rejects tampering, reuse and size; expired link refused; signing is time-bound (delivery)\\
+Evidence integrity & stored file re-hashed against claimed hash; deliverables append-only; stored deliverables cannot be deleted or changed (delivery, production)\\
+Private media & media needs a session; odd paths refused (production)\\
+Internal endpoint & sweep endpoint closed without a secret and refuses a wrong one (production)\\
+Secret configuration & production refuses the default \code{AUTH\_SECRET} (health, production)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Test Case Table}
+\label{sec:testcases}
+
+Table~\ref{tab:testcases} lists representative test cases with their
+requirement links. The \emph{Actual result} column records the outcome
+of the re-execution described in Section~\ref{sec:test-env}; each row
+corresponds to one or more named automated tests.
+
+{\footnotesize
+\begin{longtable}{@{}L{0.9cm}L{1.45cm}L{3.85cm}L{3.5cm}L{1.35cm}L{1.1cm}@{}}
+\caption{Test cases and results.}\label{tab:testcases}\\
+\toprule
+\textbf{ID} & \textbf{Module} & \textbf{Scenario (automated test)} & \textbf{Expected result} & \textbf{Actual} & \textbf{Status}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Module} & \textbf{Scenario (automated test)} & \textbf{Expected result} & \textbf{Actual} & \textbf{Status}\\
+\midrule
+\endhead
+\midrule \multicolumn{6}{r}{\footnotesize continued on next page}\\
+\endfoot
+\bottomrule
+\endlastfoot
+TC-01 & Auth & Register with six non-institutional domains & 400 \code{email\_domain\_not\_allowed}; no user (FR-1.2) & As expected & Pass\\
+TC-02 & Auth & Mixed-case, padded email; five weak passwords & 201, stored lowercase; 422 (FR-1.4) & As expected & Pass\\
+TC-03 & Auth & Duplicate email differing by case; role in payload & 409; STUDENT created (FR-1.6, 2.2) & As expected & Pass\\
+TC-04 & Auth & Login; unknown email vs wrong password & HttpOnly cookie; identical 401 bodies (FR-1.9, 1.11) & As expected & Pass\\
+TC-05 & Auth & Repeated failures; logout then reuse; forged cookie & 429; 401; 401 (FR-1.12--1.14) & As expected & Pass\\
+TC-06 & Gigs & Listing; page size above 50; inverted budget range & No email field; 422; 400 (FR-2.5, 3.4) & As expected & Pass\\
+TC-07 & Gigs & Search, category, budget, deadline, sort & Correct subsets and order (FR-3.2, 3.3) & As expected & Pass\\
+TC-08 & Gigs & Poster and state in payload; edit awarded gig & Ignored; 409 (FR-2.3, 3.7) & As expected & Pass\\
+TC-09 & Apps & Apply twice; own gig; closed gig & 409; 400; 409 (FR-4.2, 4.3) & As expected & Pass\\
+TC-10 & Apps & Two concurrent acceptances & Exactly one contract (FR-4.5) & As expected & Pass\\
+TC-11 & Apps & Applicant withdraws; poster sets WITHDRAWN & WITHDRAWN; 409 (FR-4.8) & As expected & Pass\\
+TC-12 & Bids & Award with bid; counter then accept & Escrow holds bid; counter becomes price (FR-4.9) & As expected & Pass\\
+TC-13 & Contracts & Award creates frozen contract; stranger reads it & Terms copied, one history row; 404 (FR-6.1, 6.3) & As expected & Pass\\
+TC-14 & Contracts & Update or delete status history directly & Refused by trigger (FR-6.3) & As expected & Pass\\
+TC-15 & Ledger & Simulated deposit (\code{deposit\_credits\_available\dots}) & Balance credited; exact two-field body (FR-7.1) & Extra null field in body & Fail\\
+TC-16 & Ledger & Repeated deposit key (\code{repeated\_deposit\_key\dots}) & Replayed once; exact body (FR-7.4) & Extra null field in body & Fail\\
+TC-17 & Ledger & Award without funds; concurrent awards on one balance & 409; one succeeds (NFR-30) & As expected & Pass\\
+TC-18 & Ledger & Unbalanced or overdrawing transaction written directly & Rejected at commit (FR-7.2) & As expected & Pass\\
+TC-19 & Ledger & Split ruling & Three entries; hold cleared (FR-8.5) & As expected & Pass\\
+TC-20 & Ledger & Platform account looked up 15 times on one connection & Same account each time & As expected & Pass\\
+TC-21 & Payments & Browser and webhook report one paid order & One DEPOSIT (FR-7.8) & As expected & Pass\\
+TC-22 & Payments & Signed webhook only (tab closed) & Payment credited & As expected & Pass\\
+TC-23 & Payments & Forged webhook signature & 403; nothing credited & As expected & Pass\\
+TC-24 & Payments & Confirm another student's order & 404 \code{payment\_not\_found} & As expected & Pass\\
+TC-25 & Payments & Simulated top-up with gateway on; bad order id & 409; 422 & As expected & Pass\\
+TC-26 & Delivery & Tampered, reused, expired or oversized link & 403, 409, 403, 413 & As expected & Pass\\
+TC-27 & Delivery & Claimed hash differs from stored file & 422 \code{deliverable\_hash\_mismatch} (FR-8.1) & As expected & Pass\\
+TC-28 & Delivery & Deliver then confirm; revision limit & Worker paid; 409 at limit (FR-8.2) & As expected & Pass\\
+TC-29 & Disputes & Party disputes; admin who is a party rules & DISPUTED, funds held; 403 (FR-8.3, BR-10) & As expected & Pass\\
+TC-30 & Sweeper & Review window closes; deadline missed & RELEASED; DISPUTED with no raiser (FR-6.5) & As expected & Pass\\
+TC-31 & Sweeper & Confirmation races sweeper & Exactly one settlement (FR-6.6) & As expected & Pass\\
+TC-32 & Ratings & Rate twice; unsettled; stranger & 409; 409; 404 (FR-8.6) & As expected & Pass\\
+TC-33 & Admin & Take down open gig; awarded gig; own role & TAKEN\_DOWN; 409; 409 (FR-8.8, 2.8) & As expected & Pass\\
+TC-34 & Admin & Balanced release behind the contracts & Reconciliation flags it (FR-8.8) & As expected & Pass\\
+TC-35 & Audit & Every money movement; mutation of log & One entry each; refused (NFR-20) & As expected & Pass\\
+TC-36 & Prod. & Database storage write-once; sweep endpoint secret & Second write refused; 401 & As expected & Pass\\
+TC-37 & UI & Razorpay mode top-up & Order created, Checkout opened, order confirmed & As expected & Pass\\
+TC-38 & UI & Failed simulated top-up retried; anonymous visitor & Same key reused; redirect to \code{/login} & As expected & Pass\\
+\end{longtable}
+}
+
+\section{Testing Not Executed for This Report}
+\label{sec:not-executed}
+
+\begin{itemize}
+\item \textbf{End-to-end browser journeys.} The previous version of
+  this report describes a Playwright script that drove the user
+  interface with three accounts through signup, funding, posting,
+  bidding, counter-offer, award, delivery, download, confirmation,
+  rating and the administrative functions, against the local stack and
+  against production~\cite{playwright2024}. That script is not in the
+  repository, so it could not be re-run. The screenshots in
+  Section~\ref{sec:walkthrough} are consistent with such a run (the
+  profile shows an account named \code{e2e.worker.\dots@thapar.edu} and
+  a settled contract with both ratings), but they are not a substitute
+  for executable evidence.
+\item \textbf{Performance and load tests} for NFR-5 and NFR-6, discussed
+  in Section~\ref{sec:perf}.
+\item \textbf{Checks against the live deployment}, such as the
+  \code{Secure} cookie flag and the persistence of files across
+  redeployments, were reported by the team but were not repeated here,
+  because the deployment could not be accessed with test credentials
+  from the evaluation environment.
+\end{itemize}

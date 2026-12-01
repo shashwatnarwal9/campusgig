@@ -1,0 +1,105 @@
+% =====================================================================
+% Front matter: acknowledgement, abstract, lists, abbreviations
+% =====================================================================
+
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+
+We thank our project supervisor, Dr.\ Anushka, for guiding the project
+from the proposal in August 2026 through the requirements
+specification, the mid-semester evaluation and this final report, and
+for the feedback that shaped its scope. We also thank the Computer
+Science and Engineering Department of Thapar Institute of Engineering
+and Technology for the UCS503P Software Engineering course framework
+within which CampusGig was planned, specified, built and evaluated.
+
+\vspace{1cm}
+\noindent
+\begin{tabular}{@{}ll@{}}
+Shashwat Narwal & \texttt{1024240045}\\
+Mohd Arham & \texttt{1024240051}\\
+Krish Gakhar & \texttt{1024240060}\\
+Ineshvir Singh & \texttt{1024240067}
+\end{tabular}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Students on a residential campus routinely exchange small pieces of
+paid work, such as poster design, tutoring and event photography,
+through group chats that offer no membership check, no record of what
+was agreed and no protection for either side of the payment. CampusGig
+is a web marketplace that gives this activity an accountable home for
+one institution. Registration is restricted on the server to the exact
+domain \code{thapar.edu}. Students post gigs and apply, optionally at
+their own price, and posters may counter-offer. Awarding a gig creates
+a contract with frozen terms, governed by an eleven-transition state
+machine, and moves the agreed amount into escrow on an append-only
+double-entry ledger kept in integer paise. Deliverables are uploaded
+through short-lived HMAC-signed addresses and re-hashed with SHA-256
+before acceptance. Posters confirm, request bounded revisions or
+dispute; a sweeper releases payment when a 72-hour review window lapses.
+Administrators rule on disputes from an evidence timeline, take down
+gigs, manage roles and run a ten-check ledger reconciliation, and every
+money movement is audited in the same database transaction.
+
+Wallet top-ups use Razorpay when keys are configured: the server
+creates the order, the student pays through Checkout by UPI or card, and
+the wallet is credited exactly once for the amount Razorpay reports,
+whether confirmation arrives from the browser or the signed webhook.
+Without keys, top-ups are simulated. Escrow settlement stays inside the
+ledger; there is no payout to a bank account.
+
+The system comprises a React and TypeScript single-page application, a
+layered FastAPI service and a PostgreSQL schema of fifteen tables built
+by eleven Alembic migrations, whose triggers enforce balanced
+transactions, no overdrafts and immutable evidence. It is deployed on
+Vercel with Neon. Re-executed for this report, 263 of 265 backend tests
+pass (two fail on a response-format regression introduced with
+Razorpay) and all 69 frontend tests pass, with clean type checking,
+linting and build.
+
+\vspace{0.5em}
+\noindent\textbf{Keywords:} gig marketplace, escrow, double-entry
+ledger, idempotency, Razorpay, state machine, FastAPI, PostgreSQL, React,
+serverless deployment.
+
+\cleardoublepage
+\tableofcontents
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+
+{\small
+\begin{longtable}{@{}L{1.6cm}L{5.4cm}L{1.6cm}L{5.4cm}@{}}
+\toprule
+\textbf{Abbr.} & \textbf{Meaning} & \textbf{Abbr.} & \textbf{Meaning}\\
+\midrule
+API & Application Programming Interface & NFR & Non-functional requirement (SRS prefix)\\
+BR & Business rule (SRS prefix) & ORM & Object--Relational Mapping\\
+CORS & Cross-Origin Resource Sharing & PA & Payment Aggregator\\
+CRUD & Create, Read, Update, Delete & PK & Primary key\\
+CSRF & Cross-Site Request Forgery & RBI & Reserve Bank of India\\
+E2E & End-to-end (testing) & REST & Representational State Transfer\\
+ER & Entity--Relationship & SHA-256 & Secure Hash Algorithm, 256-bit\\
+FK & Foreign key & SPA & Single-Page Application\\
+FR & Functional requirement (SRS prefix) & SQL & Structured Query Language\\
+HMAC & Hash-based Message Authentication Code & SRS & Software Requirements Specification\\
+HTTP(S) & Hypertext Transfer Protocol (Secure) & UI & User Interface\\
+INR & Indian Rupee & UML & Unified Modeling Language\\
+JSON & JavaScript Object Notation & UPI & Unified Payments Interface\\
+JWT & JSON Web Token & URL & Uniform Resource Locator\\
+KYC & Know Your Customer & UUID & Universally Unique Identifier\\
+\bottomrule
+\end{longtable}
+}

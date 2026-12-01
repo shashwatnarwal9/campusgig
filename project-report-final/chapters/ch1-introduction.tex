@@ -1,0 +1,199 @@
+% =====================================================================
+\chapter{Introduction}
+\label{ch:intro}
+% =====================================================================
+
+\section{Background and Context}
+
+Students on a residential campus already trade small pieces of work: a
+poster before a society deadline, a lab report to proofread, a
+photographer for an evening, two hours of tutoring before a quiz. At
+Thapar Institute of Engineering and Technology, as at most institutions,
+this happens through WhatsApp groups, Instagram stories and word of
+mouth, which leaves no record of who agreed to what and no assurance
+that anyone will be paid.
+
+Global freelancing platforms match clients with freelancers, hold
+funds and keep ratings (Chapter~\ref{ch:literature}), but their fees,
+payout thresholds and identity checks are out of proportion to a
+\Rs 200 poster between neighbouring hostels, and they carry no signal
+that the counterparty is a fellow student.
+
+CampusGig is a gig marketplace whose membership is restricted to one
+institution: only an account registered with an \code{@thapar.edu}
+address can use it. A student posts a piece of work with a budget and a
+deadline; other students browse the open postings and apply, optionally
+naming their own price; the poster may counter-offer and then picks one
+applicant. From that point the agreement is a contract with an enforced
+lifecycle, the agreed amount is held in escrow on a double-entry
+ledger, the worker submits files as evidence of the work, and the money
+is released, refunded or split by the poster, by a timeout or by an
+administrator's ruling. Afterwards each side rates the other.
+
+The project was carried out for the UCS503P Software Engineering course
+through a proposal~\cite{campusgig2026proposal}, a software requirements
+specification (SRS)~\cite{campusgig2026srs}, a mid-semester
+report~\cite{campusgig2026mst} covering three of eight milestones, and
+this final report. All eight milestones
+are now implemented, and the application runs in production at
+\code{https://campusgig-jade.vercel.app} on Vercel with a Neon
+PostgreSQL database. Requirements are cited by their SRS identifiers
+(FR for functional requirements, NFR for non-functional requirements
+and BR for business rules) throughout the report.
+
+\section{Problem Identification}
+
+The proposal~\cite{campusgig2026proposal} identified five ways in which
+informal campus gig exchange fails, each of which maps to a mechanism
+in the final system:
+
+\begin{enumerate}[itemsep=1pt]
+\item \textbf{Discovery failure:} requests scroll out of view in group
+  chats within hours, so supply and demand often fail to meet.
+\item \textbf{No membership test:} a chat group cannot cheaply confirm
+  that the person offering to work is an enrolled student.
+\item \textbf{No record or accountability:} the agreed scope, price and
+  deadline disappear, and no history exists to judge reliability.
+\item \textbf{No payment protection:} money changes hands over UPI on
+  trust, so whoever pays or works first carries all the risk.
+\item \textbf{No dispute path:} disagreements are settled by
+  persistence rather than evidence.
+\end{enumerate}
+
+\section{Problem Statement}
+
+\begin{quote}
+\emph{Design, build, verify and deploy a web application that allows
+students of a single institution to post, discover and negotiate small
+paid tasks; that binds an accepted offer into a contract with frozen
+terms and an enforced lifecycle; that protects both parties by holding
+the agreed amount in escrow on an auditable double-entry ledger until
+confirmation, timeout or an administrator's evidence-based ruling; and
+that records every money movement and administrative action so that the
+platform can later prove it behaved correctly.}
+\end{quote}
+
+Two constraints shape the statement. First, collecting and holding
+funds on behalf of others in India is the business of authorised
+payment aggregators, which the Reserve Bank of India requires to keep
+those funds in an escrow account with a scheduled commercial
+bank~\cite{rbi2020pa}. The proposal and the SRS therefore specified an
+internal ledger that records value without settling real
+money~\cite{campusgig2026proposal,campusgig2026srs}. In the final
+increment, money \emph{enters} through Razorpay, a payment gateway that
+collects the payment, while escrow itself remains an internal ledger
+movement and no money is paid out (Section~\ref{sec:impl-payments}).
+Second, the institutional email domain is used as an identity signal
+only; the system sends no email and integrates with no institute
+system.
+
+\section{Motivation}
+
+The demand already exists; what is missing is the trust and settlement
+layer. Its difficulty lies not in algorithms but in correctness under
+concurrency, exact money and auditable state changes, a setting where
+mistakes are concrete: a race can pay a worker twice, a floating-point
+amount can lose a paisa, and an editable log cannot settle a dispute.
+
+\section{Project Objectives}
+\label{sec:objectives}
+
+The objectives cover the whole eight-milestone plan. Each is
+verifiable, and Table~\ref{tab:objectives} in
+Chapter~\ref{ch:results} records its status with evidence.
+
+\begin{enumerate}[label=\textbf{O\arabic*.}, leftmargin=*, itemsep=1pt]
+\item \textbf{Institutional access only.} Accept a registration if and
+  only if the email domain is exactly \code{thapar.edu}, enforced in
+  the backend and rejecting near-miss domains (FR-1.2, FR-1.3).
+\item \textbf{Revocable sessions.} Server-side sessions carried in an
+  HttpOnly cookie that logout genuinely invalidates (FR-1.9 to FR-1.15).
+\item \textbf{A complete gig board.} Posting, browsing with search,
+  filters, sorting and paging, and editing or withdrawing a gig until
+  it is awarded (F3, FR-3.7).
+\item \textbf{Applications with negotiation.} Applying with an optional
+  priced bid, poster counter-offers, applicant withdrawal, and an award
+  that closes the gig and declines all other applicants (FR-4.1 to
+  FR-4.9).
+\item \textbf{Contracts and escrow.} The contract state machine of the
+  SRS with guarded transitions, and escrow on an append-only
+  double-entry ledger with idempotent money-moving requests (F6, F7).
+\item \textbf{Delivery and disputes.} Deliverables through short-lived
+  signed addresses with verified content hashes, bounded revisions,
+  disputes, administrator rulings and a timeout sweeper (FR-8.1 to
+  FR-8.5).
+\item \textbf{Ratings and reputation} derived from settled contracts,
+  one rating per party (FR-8.6, FR-8.7).
+\item \textbf{Administration.} Takedowns, a ledger reconciliation
+  report, administrator roles assigned only by administrators, and an
+  audit log that cannot be edited through the application (FR-8.8,
+  FR-2.8, NFR-20).
+\item \textbf{Production deployment} whose data and files persist
+  across redeployments.
+\item \textbf{Verification.} Every business rule covered by automated
+  tests that run against real PostgreSQL with the project's own
+  migrations, and the performance targets NFR-5 and NFR-6 measured
+  rather than assumed (SRS acceptance criterion~7).
+\end{enumerate}
+
+\section{Project Scope}
+\label{sec:scope}
+
+\paragraph{In scope.} Institutional registration and login;
+server-side sessions; profiles with a picture and a resume; gig
+posting, editing, withdrawal, search and filtering; applications with
+bids, counter-offers and withdrawal; contracts with an enforced state
+machine; escrow on a double-entry ledger; wallet top-ups through
+Razorpay or, when no gateway is configured, simulated; deliverable upload with hash verification; revisions; disputes
+and administrator rulings; an automatic timeout sweeper; ratings and a
+derived reputation summary; takedowns, role management, ledger
+reconciliation, platform statistics and an append-only audit log; and a
+production deployment.
+
+\paragraph{Out of scope by decision.} Payouts to bank accounts and
+refunds through the gateway; email ownership verification (built in an early milestone and
+removed on request, FR-1.17); email, SMS or push notifications;
+per-network-address rate limiting (NFR-19); malware scanning of uploads
+(NFR-21); screening of prohibited categories at posting time (FR-3.8);
+full-text search indexing (NFR-4); native mobile applications; and
+support for more than one institution.
+
+\section{Target Users}
+
+\textbf{Students} act as \emph{posters} and \emph{workers} (capacities
+of one account); \textbf{administrators} moderate, rule on disputes,
+manage roles and audit the ledger; \textbf{visitors} reach only signup
+and login.
+
+\section{Project Contributions}
+
+The main contributions of the project are:
+
+\begin{enumerate}[itemsep=1pt]
+\item A deployed marketplace implementing all eight milestones.
+\item Escrow whose accounting rules are enforced twice: by the single
+  function that posts ledger transactions and by deferred PostgreSQL
+  triggers that verify balance and solvency at commit.
+\item A contract lifecycle in one transition table, combined with row
+  locks so that concurrent confirmation and automatic release settle
+  exactly once.
+\item An evidence chain for disputes: write-once objects, re-hashing,
+  append-only evidence tables and a ledger reconciliation report.
+\item Serverless hosting achieved by making file storage, connection
+  pooling and the sweeper trigger configurable.
+\item A Razorpay integration that credits each paid order exactly once,
+  trusting only the gateway's record of amount and owner.
+\item 265 backend and 69 frontend tests on the real schema,
+  re-executed for this report.
+\end{enumerate}
+
+\section{Organisation of the Report}
+
+Chapter~\ref{ch:literature} reviews existing approaches and concepts;
+Chapter~\ref{ch:requirements} the requirements, roles and use cases;
+Chapter~\ref{ch:design} the architecture, data model, state machine
+and escrow design; Chapter~\ref{ch:implementation} the implementation
+module by module; Chapter~\ref{ch:testing} testing and its results;
+Chapter~\ref{ch:results} the completed system, mapping, limitations and
+challenges; and Chapter~\ref{ch:conclusion} concludes. Appendices hold
+the API, error codes, schema, configuration and design-stage UML.
