@@ -11,7 +11,6 @@ import { PlatformStatsStrip } from '../components/stats/PlatformStatsStrip';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
-import { useAuth } from '../hooks/useAuth';
 import { useGigs } from '../hooks/useGigs';
 import type { GigCategory, GigQuery } from '../types/gig';
 
@@ -27,7 +26,6 @@ const DEFAULT_FILTERS: GigQuery = {
 };
 
 export function GigsPage() {
-  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
 
   const [filters, setFilters] = useState<GigQuery>({
@@ -97,16 +95,13 @@ export function GigsPage() {
       <header className="dashboard__header dashboard__header--hero">
         <div>
           <h1 className="dashboard__title">
-            Unlock Your <em>Campus Gig!</em>
+            Campus <em>gigs</em>
           </h1>
-          <p className="dashboard__welcome">
-            Welcome back, {user?.roll_no ?? 'student'}. Here is what the campus needs help with
-            right now.
-          </p>
+          <p className="dashboard__welcome">What students here need help with right now.</p>
         </div>
         {result ? (
           <span className="count-pill">
-            ⚡ {result.total} open gig{result.total === 1 ? '' : 's'}
+            {result.total} open gig{result.total === 1 ? '' : 's'}
           </span>
         ) : null}
       </header>
