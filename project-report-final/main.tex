@@ -1,0 +1,133 @@
+\documentclass{tietreport}
+
+% ---------------------------------------------------------------------
+% Packages
+% ---------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[section]{placeins}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,shapes.multipart,shapes.geometric,backgrounds}
+\usepackage[date=year,%
+  backend=biber,%
+  style=alphabetic,%
+  maxnames=5,%
+  minnames=3,%
+  maxalphanames=4,%
+  minalphanames=3,%
+  backref=true,%
+  doi=true,%
+  isbn=false,%
+  url=true,%
+  eprint=true]{biblatex}
+\addbibresource{references.bib}
+
+% ---------------------------------------------------------------------
+% Layout and typography
+% ---------------------------------------------------------------------
+\raggedbottom
+\setlength{\headheight}{15pt}
+% Chapters start on the next page instead of the next right-hand page,
+% which avoids a blank page before most chapters. Delete this line to
+% restore the class default (openright).
+\let\cleardoublepage\clearpage
+\setlength{\emergencystretch}{3em}
+\setlist{itemsep=2pt, topsep=4pt}
+\captionsetup{font=small, labelfont=bf, margin=4mm}
+\captionsetup[table]{position=top, skip=4pt}
+\renewcommand{\arraystretch}{1.15}
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+\hypersetup{colorlinks=true, linkcolor=black!70!blue, citecolor=black!60!green,
+  urlcolor=black!70!blue, pdftitle={CampusGig: Final Project Report},
+  pdfauthor={Shashwat Narwal, Mohd Arham, Krish Gakhar, Ineshvir Singh}}
+
+% Inline code; underscores and slashes allow line breaks.
+\newcommand{\code}[1]{{\ttfamily\def\_{\textunderscore\allowbreak}#1}}
+\newcommand{\Rs}{Rs~}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\lstset{basicstyle=\ttfamily\footnotesize, columns=fullflexible, breaklines=true,
+  frame=single, framerule=0.4pt, rulecolor=\color{black!30}, xleftmargin=4mm,
+  xrightmargin=4mm, aboveskip=6pt, belowskip=6pt, showstringspaces=false}
+
+\input{figures/tikz/styles.tex}
+
+% ---------------------------------------------------------------------
+% Title page (tietreport class)
+% ---------------------------------------------------------------------
+\TitlePageHeader{%
+  UCS503P - Software Engineering Project%
+}
+
+\ProjectTitle{%
+  CampusGig%
+}
+
+\ProjectSubTitle{%
+  A University-Restricted Gig Marketplace for Thapar Institute of
+  Engineering and Technology%
+}
+
+\author{%
+  \texttt{1024240045} Shashwat Narwal \\
+  \texttt{1024240051} Mohd Arham \\
+  \texttt{1024240060} Krish Gakhar \\
+  \texttt{1024240067} Ineshvir Singh%
+}
+
+\TitlePageSubText{%
+  Group: \texttt{2} BE Third Year, AIML%
+}
+
+\AdvisorName{%
+  Dr. Anushka%
+}
+
+\TitlePageFooterText{{%
+    \large Final Evaluation \\[0.2cm]
+    \bfseries Computer Science and Engineering
+    Department%
+  } \\[0.15cm]
+  Thapar Institute of Engineering and
+  Technology, Patiala \\[0.15cm]
+  November 2026%
+}
+
+\begin{document}
+\pagenumbering{Alph}
+\maketitle
+
+\pagenumbering{roman}
+\input{chapters/frontmatter}
+
+\cleardoublepage
+\pagenumbering{arabic}
+\input{chapters/ch1-introduction}
+\input{chapters/ch2-literature}
+\input{chapters/ch3-requirements}
+\input{chapters/ch4-design}
+\input{chapters/ch5-implementation}
+\input{chapters/ch6-testing}
+\input{chapters/ch7-results}
+\input{chapters/ch8-conclusion}
+
+\printbibliography[heading=bibintoc, title={References}]
+
+\appendix
+\input{chapters/appendices}
+
+\end{document}

@@ -1,0 +1,16 @@
+\begin{tikzpicture}
+  \node[ubox, text width=17mm] (browser) at (0,0) {Browser\\React SPA};
+  \node[gbox, text width=22mm] (edge) at (3.5,0) {Vercel edge\\{\scriptsize rewrites, security headers}};
+  \node[ubox, text width=33mm] (static) at (8.0,1.6) {Static SPA bundle\\{\scriptsize\code{code/frontend/dist}}};
+  \node[sbox, text width=33mm] (fn) at (8.0,-1.6) {Python function\\{\scriptsize\code{api/index.py} (FastAPI)\\region \code{sin1}, max 30\,s}};
+  \node[dbox, text width=28mm] (db) at (13.2,-1.6) {Neon PostgreSQL\\{\scriptsize all tables, including\\\code{stored\_files}}};
+  \node[wbox, text width=28mm] (cron) at (13.2,1.6) {Vercel Cron\\{\scriptsize schedule \code{0 3 * * *}}};
+
+  \draw[arr] (browser) -- node[lbl, above=1pt, fill=none]{HTTPS} (edge);
+  \draw[arr] (edge.north) |- node[lbl, pos=0.75, above=1pt, fill=none]{\code{/*} (SPA routes)} (static.west);
+  \draw[arr] (edge.south) |- node[lbl, pos=0.6, below=2pt, fill=none]{\code{/api/*}, \code{/media/*}, \code{/health}, \code{/docs}} (fn.west);
+  \draw[arr] (fn) -- node[lbl, above=1pt, fill=none]{pooled URL} node[lbl, below=1pt, fill=none]{\code{NullPool}} (db);
+  \draw[arr] (cron.south) -- node[lbl, right=1pt, fill=none, align=left]{GET \code{/api/v1/internal/sweep}\\\code{Authorization: Bearer}\\\code{CRON\_SECRET}} ++(0,-1.25) -| ([xshift=8mm]fn.north);
+
+  \node[note, text width=128mm, anchor=north] at (6.6,-2.75) {Production settings (set in Vercel, never committed): \code{ENVIRONMENT=production} (Secure cookie), \code{STORAGE\_BACKEND=database}, \code{DATABASE\_POOL=null}, \code{SWEEPER\_ENABLED=false}, \code{SWEEPER\_ON\_REQUEST=true}, \code{MAX\_RESUME\_BYTES} and \code{MAX\_DELIVERABLE\_BYTES} set to 4\,MB because Vercel limits a request body to 4.5\,MB.};
+\end{tikzpicture}

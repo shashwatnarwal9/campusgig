@@ -1,0 +1,13 @@
+\begin{tikzpicture}[acct/.style={box, text width=24mm, minimum height=14mm, font=\scriptsize}]
+  \node[acct, gbox] (plat) at (0,0) {\textbf{PLATFORM}\\unowned, the only\\account allowed\\below zero};
+  \node[acct, ubox] (pav) at (4.7,0) {\textbf{Poster}\\\textbf{AVAILABLE}\\spendable};
+  \node[acct, wbox] (phe) at (9.4,0) {\textbf{Poster HELD}\\escrow for live\\contracts};
+  \node[acct, dbox] (wav) at (14.1,0) {\textbf{Worker}\\\textbf{AVAILABLE}\\earnings};
+
+  \draw[arr] (plat) -- node[lbl, above=1pt, fill=none]{DEPOSIT} node[lbl, below=1pt, fill=none]{simulated} (pav);
+  \draw[arr, cgamber, very thick] ([yshift=2.5mm]pav.east) -- node[lbl, above=1pt, fill=none, text=cgamber]{HOLD (1): $A$} ([yshift=2.5mm]phe.west);
+  \draw[arr, cgblue, very thick] ([yshift=-2.5mm]phe.west) -- node[lbl, below=1pt, fill=none, text=cgblue]{REFUND (10): $A$} ([yshift=-2.5mm]pav.east);
+  \draw[arr, cggreen, very thick] (phe) -- node[lbl, above=1pt, fill=none, text=cggreen]{RELEASE} node[lbl, below=1pt, fill=none, text=cggreen]{(5, 6, 9): $A$} (wav);
+  \draw[arr, cgaccent, very thick, dashed] (phe.north) to[out=70, in=110] node[lbl, above=1pt, fill=none, text=cgaccent]{SPLIT (11): $w$} (wav.north);
+  \draw[arr, cgaccent, very thick, dashed] (phe.south) to[out=-110, in=-70] node[lbl, below=1pt, fill=none, text=cgaccent]{SPLIT (11): $A-w$} (pav.south);
+\end{tikzpicture}

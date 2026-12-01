@@ -1,0 +1,600 @@
+% =====================================================================
+\chapter{System Architecture and Design}
+\label{ch:design}
+% =====================================================================
+
+This chapter describes the structure of CampusGig and the reasoning
+behind it. It begins with the overall architecture and its three tiers,
+then presents the data model, the API and the authentication design,
+and finally the dynamic models: the class structure of the business
+layer, the contract state machine, the escrow design and the main
+interaction sequences. Every diagram in this chapter was drawn for this
+report from the implemented code. The UML model produced at the design
+stage, which differs from the implementation in several places, is
+reproduced with a list of differences in Appendix~\ref{app:uml}.
+
+\section{Overall System Architecture}
+\label{sec:arch}
+
+CampusGig is a modular monolith in three tiers: a React single-page
+application in the browser, a FastAPI application that holds every
+business rule, and a PostgreSQL database that enforces the rules which
+can be expressed as constraints (Figure~\ref{fig:architecture}). The
+browser never reaches the database and never holds a credential that
+scripts can read: the session travels in an HttpOnly
+cookie~\cite{owasp2023session}. In production the SPA and the API are
+served from one origin, so the cookie is first-party and no
+cross-origin requests are needed.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/architecture.tex}}
+  \caption{Overall architecture. The backend layers depend strictly
+    downwards; file storage is reached only from two service modules,
+    and the database is reached only through the repositories.}
+  \label{fig:architecture}
+\end{figure}
+
+The decision to build a single deployable backend rather than separate
+services follows from the problem: almost every important operation,
+such as an award, a confirmation or a ruling, must change contract
+state, ledger entries, history rows and audit entries \emph{atomically}.
+Keeping them in one database transaction inside one process is far
+simpler and safer than coordinating several services.
+
+\section{Frontend Architecture}
+\label{sec:frontend-arch}
+
+The client is a React~18 application written in TypeScript and built
+with Vite~\cite{react2024}. It is organised by responsibility:
+
+\begin{description}[leftmargin=2.6cm, style=nextline]
+\item[\code{routes/}] Route table and three guards.
+  \code{ProtectedRoute} shows a spinner while the session is being
+  restored and otherwise redirects anonymous users to \code{/login}
+  with the attempted path; \code{GuestRoute} keeps signed-in users away
+  from the login and signup pages; \code{AdminRoute} hides
+  administrative pages from students. The guards are conveniences only:
+  every protected endpoint is checked again on the server (FR-2.1).
+\item[\code{context/}] \code{AuthProvider} calls \code{GET /auth/me}
+  once on start to restore the session after a page reload and exposes
+  \code{loading}, \code{authenticated} or \code{anonymous};
+  \code{ProfileProvider} shares the profile with the layout.
+\item[\code{services/}] One module per resource (\code{gigApi},
+  \code{contractApi}, \code{walletApi}, \dots) over a single
+  \code{request()} function in \code{apiClient.ts}. This is the only
+  code that knows the API address or calls \code{fetch}; it always sends
+  \code{credentials:'include'}, attaches \code{Idempotency-Key} headers
+  when asked, converts the server's error envelope into an
+  \code{ApiError}, and broadcasts an event on any 401 so that the
+  authentication state is cleared at once. No HTTP library is used.
+\item[\code{pages/} and \code{components/}] Sixteen pages and
+  twenty-eight components grouped by domain (gigs, applications,
+  contracts, reputation, admin, layout, generic UI).
+\item[\code{lib/}] Pure helpers: input validation that mirrors the
+  server's rules for immediate feedback, paise formatting, and SHA-256
+  hashing of files with the browser's WebCrypto API.
+\end{description}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Client routes and their guards.}
+\label{tab:routes}
+\begin{tabularx}{\textwidth}{@{}L{3.9cm}L{1.6cm}Y@{}}
+\toprule
+\textbf{Path} & \textbf{Guard} & \textbf{Page}\\
+\midrule
+\code{/signup}, \code{/login} & Guest & Registration and login\\
+\code{/gigs} & Protected & Gig board with live statistics, filters, sorting and paging; post-a-gig dialog\\
+\code{/gigs/:gigId} & Protected & Gig detail: apply or bid; for the poster, applicants, counter-offers and award\\
+\code{/my-gigs} & Protected & The student's own gigs in every state, with edit and withdraw\\
+\code{/applied} & Protected & Applications with summary cards and status filter\\
+\code{/contracts}, \code{/contracts/:id} & Protected & Contract list and contract detail (terms, escrow, deliverables, actions, ratings, history)\\
+\code{/wallet} & Protected & Balances, statement and simulated top-up\\
+\code{/profile} & Protected & Picture, resume, description, signup details, own reputation\\
+\code{/admin}, \code{/admin/users}, \code{/admin/audit} & Admin & Statistics and reconciliation; users and roles; audit log\\
+\code{/admin/disputes}, \code{/admin/disputes/:id} & Admin & Dispute queue and case view with ruling form\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Backend Architecture}
+\label{sec:backend-arch}
+
+The backend is organised in four layers with dependencies in one
+direction only, following the layered pattern described by
+Fowler~\cite{fowler2002peaa}:
+
+\begin{enumerate}
+\item \textbf{Routers} (\code{app/api/v1/}) handle HTTP only: path and
+  query parameters, request and response schemas, status codes and
+  dependencies. They never build a query.
+\item \textbf{Services} (\code{app/services/}) hold the business rules
+  and import nothing from the web framework, so a rule can be tested
+  without constructing a request (NFR-22). A service never raises an
+  HTTP exception; it raises a domain error.
+\item \textbf{Repositories} (\code{app/repositories/}) contain every
+  SQLAlchemy query, including the row locks.
+\item \textbf{Models} (\code{app/models/}) are the only place a table is
+  declared.
+\end{enumerate}
+
+Cross-cutting code lives in \code{core/} (configuration from the
+environment, password and token primitives, and the domain error
+classes) and \code{jobs/} (the sweeper runner). Three mechanisms tie the
+layers together.
+
+\paragraph{Dependencies.} FastAPI dependencies supply each route with a
+database session (\code{DbSession}), the authenticated user
+(\code{CurrentUser}), an administrator (\code{AdminUser}) or an
+optional or required idempotency key. A route opts into authentication
+simply by declaring \code{CurrentUser}; no route reads the cookie
+itself.
+
+\paragraph{Errors.} Each domain error class carries an HTTP status and a
+stable snake-case code. One exception handler turns domain errors,
+validation errors and framework errors into the single envelope
+\code{\{"detail": \{"code", "message"[, "fields"]\}\}}, so the client
+has exactly one error format to parse (FR-9.1).
+Appendix~\ref{app:errors} lists the codes.
+
+\paragraph{Transaction ownership.} Services that move money never
+commit. The router commits, usually through the idempotency runner, so
+that the status change, its history row, its ledger transaction, its
+audit entry and the stored idempotent response are committed together
+or not at all.
+
+\section{Database Architecture}
+\label{sec:db-arch}
+
+\subsection{Entity--relationship model}
+
+The schema has fifteen tables created by ten sequential Alembic
+migrations (Appendix~\ref{app:migrations}). All primary keys are UUIDs
+generated by PostgreSQL and all timestamps are timezone-aware.
+Figure~\ref{fig:er} shows the tables, their principal columns and the
+structural relationships. For readability the figure omits the foreign
+keys that only record \emph{who acted} (for example
+\code{uploader\_id}, \code{resolved\_by\_id}, \code{rater\_id}),
+which all reference \code{users}.
+
+\begin{figure}[p]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/er.tex}}
+  \caption{Entity--relationship diagram of the fifteen tables.
+    Underlined: primary key; italic: foreign key; \textsc{uq}: unique.
+    Cardinalities are shown at both ends of each relationship.}
+  \label{fig:er}
+\end{figure}
+
+The model is organised around four groups:
+
+\begin{itemize}
+\item \textbf{Identity:} \code{users} and \code{sessions}. The email
+  column uses the case-insensitive \code{citext} type, so uniqueness
+  ignores letter case in the database itself, and \code{email\_hash} is
+  a generated column that can never drift from the email.
+\item \textbf{Marketplace:} \code{gigs} and \code{applications}. A
+  unique constraint on \code{(gig\_id, applicant\_id)} enforces one
+  application per student per gig without a check-then-insert race.
+\item \textbf{Agreement and evidence:} \code{contracts},
+  \code{contract\_status\_history}, \code{deliverables},
+  \code{disputes} and \code{ratings}. A contract copies the gig's title,
+  description, category, deadline and agreed price at award time, so a
+  later edit to the gig cannot change what was agreed. A composite
+  foreign key ties each contract to the exact application, gig and
+  worker that were selected.
+\item \textbf{Money and accountability:} \code{accounts},
+  \code{ledger\_transactions}, \code{ledger\_entries},
+  \code{idempotency\_keys}, \code{audit\_log}, and \code{stored\_files}
+  for file bytes in serverless deployments.
+\end{itemize}
+
+\subsection{Integrity enforced by the database}
+
+The SRS requires that a rule which can be a database constraint shall
+be one (NFR-24). Table~\ref{tab:integrity} lists the mechanisms that
+implement this. Because they live in the database, they hold even for
+code paths that bypass the services, which the test suite demonstrates
+by writing to the tables directly (Section~\ref{sec:test-db}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Integrity rules enforced by PostgreSQL.}
+\label{tab:integrity}
+\begin{tabularx}{\textwidth}{@{}L{4.4cm}Y@{}}
+\toprule
+\textbf{Mechanism} & \textbf{Rule}\\
+\midrule
+CHECK constraints & Title length; budget $>0$; batch year range; duration range; bid, counter and contract amounts $>0$; rating score 1--5; no self-rating; dispute reason length; SHA-256 format; takedown and resolution columns set together or not at all\\
+UNIQUE constraints & Email and roll number; one application per gig and student; one contract per gig and per application; one dispute per contract; one rating per contract and rater; one idempotency key per user; one account of each kind per user\\
+Partial unique indexes & A single PLATFORM account; at most one ESCROW\_HOLD and one settlement transaction per contract\\
+Deferred constraint triggers & Every ledger transaction has at least two entries summing to zero; no student account ends a transaction below zero\\
+Row and statement triggers & UPDATE, DELETE and TRUNCATE refused on ledger tables, status history, deliverables, ratings and the audit log; a dispute can be resolved once and never edited; stored deliverable bytes can be neither changed nor deleted\\
+Insert trigger on ratings & A rating is accepted only for a RELEASED, REFUNDED or SPLIT contract and only between its poster and worker\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Money representation.} Every amount in the ledger, in bids,
+counter-offers and contracts is a \code{bigint} number of paise. The
+only decimal column is the gig's posted budget, stored as
+\code{numeric(10,2)} and converted exactly to paise when an award uses
+it. Floating-point types are never used for money, because binary
+floating point cannot represent decimal currency exactly.
+
+\section{Client--Server Communication and API Architecture}
+\label{sec:api-arch}
+
+The API is a resource-oriented JSON interface over
+HTTPS~\cite{fielding2000rest}, versioned under \code{/api/v1}. FastAPI
+generates its OpenAPI document from the same type annotations that
+validate requests, so the documentation at \code{/docs} cannot drift
+from the code (FR-9.4). Generating the document from the current code
+yields 49 operations, plus one hidden internal endpoint for the
+scheduler. Table~\ref{tab:api-groups} summarises them by resource;
+Appendix~\ref{app:api} lists every operation.
+
+\begin{table}[htbp]
+\centering\small
+\caption{API operations by resource group.}
+\label{tab:api-groups}
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}c Y@{}}
+\toprule
+\textbf{Group} & \textbf{Ops} & \textbf{Responsibility}\\
+\midrule
+Health & 2 & Liveness and database round trip (unauthenticated)\\
+\code{/auth} & 4 & Register, login, logout, current user\\
+\code{/gigs} & 8 & List, post, own gigs, detail, edit, withdraw, apply, applicants\\
+\code{/applications} & 5 & Own applications with summary, decide, withdraw, counter, accept counter\\
+\code{/contracts} & 9 & List, detail, upload ticket, submit deliverable, download link, revision, confirm, dispute, rate\\
+\code{/wallet} & 3 & Balances, statement, simulated deposit\\
+\code{/profile} & 4 & Read, update description, avatar, resume\\
+\code{/storage} & 2 & Signed PUT and GET of deliverable bytes\\
+\code{/users}, \code{/stats} & 2 & Reputation summary; platform statistics\\
+\code{/admin} & 9 & Disputes, ruling, takedown, users, roles, audit log, reconciliation, statistics\\
+\code{/media} & 1 & Avatars and resumes for signed-in users\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Conventions are uniform across the API:
+
+\begin{itemize}
+\item \textbf{Pagination.} Every list returns
+  \code{\{items, page, page\_size, total, total\_pages\}} and caps
+  \code{page\_size} at 50 (NFR-1, NFR-2).
+\item \textbf{Status codes.} 200 and 201 for success; 400 for malformed
+  requests and domain-rule rejections such as a non-institutional email;
+  401 unauthenticated; 403 not permitted; 404 not found, also used for
+  strangers probing a contract; 409 duplicates and illegal transitions;
+  413 and 415 for file size and type; 422 for validation failures,
+  hash mismatches and reused idempotency keys; 429 for a locked account.
+\item \textbf{No state-changing GET.} Even running the reconciliation
+  report is a POST, because each run writes an audit entry. The only GET
+  that changes state is the internal sweep endpoint, which is not part
+  of the public API and requires a bearer secret.
+\item \textbf{Idempotency.} Money-moving POST and PATCH requests accept
+  an \code{Idempotency-Key} header~\cite{jena2025idempotency}; it is
+  required for deposits and optional elsewhere. The web client sends
+  one with every award, deposit, deliverable submission, revision,
+  confirmation, dispute and administrator ruling; for deposits,
+  confirmations and rulings it keeps the same key across retries of one
+  user action, so a repeated click cannot move money twice.
+\end{itemize}
+
+\section{Authentication Architecture}
+\label{sec:auth-arch}
+
+Figure~\ref{fig:seq-auth} shows the four authentication interactions.
+Registration validates the request, applies the exact-domain rule,
+checks for duplicates, hashes the password with bcrypt at cost 12, and
+creates the user and its two ledger accounts in one transaction. It
+deliberately creates no session (FR-1.8). Login looks the user up by
+email, refuses a locked account with 429, verifies the password (or
+spends the same time on a dummy hash if the email is unknown), and on
+success stores the SHA-256 of a fresh 256-bit random token in
+\code{sessions} and returns the token in the \code{campusgig\_session}
+cookie. Every protected request passes through one dependency that
+hashes the cookie, finds a live session and loads its user.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\textwidth}{!}{\input{figures/tikz/seq-auth.tex}}
+  \caption{Authentication sequence: registration, login, an
+    authenticated request and logout.}
+  \label{fig:seq-auth}
+\end{figure}
+
+\paragraph{Opaque sessions instead of JWTs.} The SRS requires logout to
+invalidate a session on the server (FR-1.13). A stateless JSON Web
+Token cannot be revoked without a deny-list table, which is more
+machinery than storing the session itself. With an opaque token whose
+hash is a row in \code{sessions}, logout is a single DELETE, expiry is
+a column, and a stolen database dump does not contain usable tokens.
+
+\section{Data Flow}
+\label{sec:dataflow}
+
+A typical state-changing request flows as follows, using the award of
+an applicant as the example:
+
+\begin{enumerate}
+\item The browser sends JSON with the session cookie and, for money
+  movements, an idempotency key.
+\item FastAPI validates the body against a Pydantic schema; the
+  \code{CurrentUser} dependency resolves the session.
+\item The router hands control to the idempotency runner, which replays
+  a stored answer or claims the key.
+\item The service locks the rows it will change, re-reads them under
+  the lock, checks ownership and the permitted transition, and performs
+  the change through repositories.
+\item Money movements go through \code{ledger\_service.post}, which also
+  writes the audit entry.
+\item The router commits once; PostgreSQL's deferred triggers verify the
+  ledger at commit and abort the whole transaction if a rule is broken.
+\item The response is serialised from an explicit response schema, never
+  from an ORM object, so internal fields such as password hashes cannot
+  leak (FR-2.6).
+\end{enumerate}
+
+\section{Business-Layer Class Structure}
+\label{sec:classes}
+
+The ORM classes mirror the tables of Figure~\ref{fig:er}. The more
+informative class structure is that of the service layer, shown in
+Figure~\ref{fig:services}. Use-case services in the top row implement
+user and scheduler actions. All of them reach contract status only
+through \code{contract\_service}, whose transition table is the single
+authority on lifecycle rules, and all money movements reach the ledger
+only through \code{escrow\_service} and \code{ledger\_service.post}.
+Because \code{post} is the only function that writes ledger
+transactions, it is also the one place that audits money.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/services.tex}}
+  \caption{Service-layer class diagram (Python modules shown as classes
+    with their principal operations). Arrows are \emph{uses}
+    dependencies. Dispute rulings, takedowns, role changes and
+    reconciliation runs also write their own audit entries through
+    \code{audit\_repo}.}
+  \label{fig:services}
+\end{figure}
+
+\section{Contract State Machine}
+\label{sec:state-machine}
+
+The contract lifecycle is the centre of the design. Its states and the
+eleven numbered transitions of SRS Figure~3.1 are implemented as the
+dictionary \code{contract\_service.TRANSITIONS}, which maps a
+\code{(state, trigger)} pair to the next state.
+\code{apply\_transition} is the only function that changes a
+contract's status: it looks the pair up, raises
+\code{InvalidStatusTransition} (HTTP 409) if it is absent, sets the new
+status and appends a history row. Figure~\ref{fig:state} draws the
+machine and Table~\ref{tab:transitions} lists each transition with its
+actor, guard and ledger effect.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/state.tex}}
+  \caption{Contract state machine as implemented. OPEN exists only
+    inside the award transaction: the contract is inserted as OPEN and
+    moved to ACCEPTED before the transaction commits, so OPEN is never
+    observable from outside.}
+  \label{fig:state}
+\end{figure}
+
+{\footnotesize
+\begin{longtable}{@{}c L{2.6cm} L{2.3cm} L{3.8cm} L{3.6cm}@{}}
+\caption{Contract transitions, actors, guards and ledger effects.}\label{tab:transitions}\\
+\toprule
+\textbf{\#} & \textbf{Edge} & \textbf{Actor} & \textbf{Guard (checked under the row lock)} & \textbf{Ledger effect}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Edge} & \textbf{Actor} & \textbf{Guard (checked under the row lock)} & \textbf{Ledger effect}\\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1 & OPEN $\to$ ACCEPTED & Poster (award) & Gig open; application pending; balance covers price & ESCROW\_HOLD\\
+2 & ACCEPTED $\to$ DELIVERED & Worker & Stored file belongs to contract and hash matches & None\\
+3 & DELIVERED $\to$ REVISION & Poster & \code{revisions\_used} $<$ \code{MAX\_REVISIONS} (2) & None\\
+4 & REVISION $\to$ DELIVERED & Worker & As for 2 & None\\
+5 & DELIVERED $\to$ RELEASED & Poster (confirm) & Requester is the poster & ESCROW\_RELEASE\\
+6 & DELIVERED $\to$ RELEASED & Sweeper & \code{confirmation\_deadline} $\le$ now & ESCROW\_RELEASE\\
+7 & DELIVERED $\to$ DISPUTED & Poster or worker & Reason 10--2000 characters & None\\
+8 & ACCEPTED $\to$ DISPUTED & Sweeper & \code{deadline} $\le$ now, nothing delivered & None\\
+9 & DISPUTED $\to$ RELEASED & Administrator & Not a party & ESCROW\_RELEASE\\
+10 & DISPUTED $\to$ REFUNDED & Administrator & Not a party & ESCROW\_REFUND\\
+11 & DISPUTED $\to$ SPLIT & Administrator & Not a party; $0 < w < A$ & ESCROW\_SPLIT\\
+\end{longtable}
+}
+
+Two properties follow directly from the design. First, \emph{funds are
+held exactly once}: only transition~1 creates a hold, and a partial
+unique index allows at most one ESCROW\_HOLD transaction per contract.
+Second, \emph{every exit from a holding state moves the entire held
+amount}: transitions 5, 6, 9, 10 and 11 each clear the full amount
+$A$, and a second partial unique index allows only one settlement
+transaction per contract, so funds can neither be stranded nor paid out
+twice. Every lifecycle action first locks the contract row with
+\code{SELECT \dots{} FOR UPDATE} and only then reads its status, so two
+concurrent requests cannot both pass the state check (FR-6.4).
+
+\section{Escrow and Ledger Architecture}
+\label{sec:escrow-arch}
+
+\subsection{Accounts and balances}
+
+Each student owns two accounts, AVAILABLE and HELD, opened at
+registration; the platform owns one PLATFORM account (FR-7.7). A balance
+is never stored: it is the sum of the \code{amount\_paise} of the
+entries posted to the account, where a negative amount is a debit and a
+positive amount a credit (FR-7.6). The \emph{available balance} is what
+a student can commit to new awards; the \emph{held balance} is money
+committed to the poster's live contracts and is not spendable. The
+PLATFORM account is the counterparty for value entering the system and
+is the only account allowed to go negative: its balance is minus the
+total of all simulated deposits. Figure~\ref{fig:escrow} shows how
+value moves between the accounts.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/escrow.tex}}
+  \caption{Escrow value flows between accounts. Each arrow is one
+    ledger transaction whose entries debit the source and credit the
+    destination; the numbers are the contract transitions that trigger
+    it. $A$ is the agreed amount and $w$ the worker's share in a split.}
+  \label{fig:escrow}
+\end{figure}
+
+\subsection{Entries written by each operation}
+
+Table~\ref{tab:entries} lists the entries that each operation writes.
+In every row the entries sum to zero, so the total value in the system
+changes only through deposits, and then only by an equal and opposite
+change to the PLATFORM account.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Ledger entries per transaction reason (amounts in paise).}
+\label{tab:entries}
+\begin{tabularx}{\textwidth}{@{}L{3.7cm}YYYY c@{}}
+\toprule
+\textbf{Reason} & \textbf{Platform} & \textbf{Poster available} & \textbf{Poster held} & \textbf{Worker available} & \textbf{Rows}\\
+\midrule
+DEPOSIT ($d$) & $-d$ & $+d$ (depositor) & & & 2\\
+ESCROW\_HOLD & & $-A$ & $+A$ & & 2\\
+ESCROW\_RELEASE & & & $-A$ & $+A$ & 2\\
+ESCROW\_REFUND & & $+A$ & $-A$ & & 2\\
+ESCROW\_SPLIT & & $+(A-w)$ & $-A$ & $+w$ & 3\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Formally, for every ledger transaction $t$ with entries $E_t$,
+\[
+  \sum_{e \in E_t} e.\mathit{amount} = 0 \quad\text{and}\quad |E_t| \ge 2,
+\]
+and for every student account $a$ at the end of every database
+transaction,
+\[
+  \mathit{balance}(a) = \sum_{e \,:\, e.\mathit{account} = a} e.\mathit{amount} \;\ge\; 0 .
+\]
+Summing the first identity over all transactions shows that the whole
+ledger always sums to zero, which is the first check of the
+reconciliation report.
+
+\subsection{Where each rule is enforced}
+
+Each accounting rule is enforced at least twice, so that a defect in
+one layer is caught by the other (Table~\ref{tab:defence}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Defence in depth for the accounting rules.}
+\label{tab:defence}
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}YY@{}}
+\toprule
+\textbf{Rule} & \textbf{Application layer} & \textbf{Database layer}\\
+\midrule
+Balanced, $\ge 2$ entries & \code{ledger\_service.post} refuses otherwise & Deferred constraint triggers on both ledger tables, checked at COMMIT\\
+Whole, non-zero paise & \code{post} refuses non-integers and zeros; schemas use strict integers & \code{bigint} columns; CHECK \code{amount\_paise <> 0}\\
+No overdraft & \code{escrow\_service.hold} locks the AVAILABLE row and checks the balance & Deferred trigger refuses any non-platform account below zero\\
+Append-only & No update or delete code exists & Row triggers refuse UPDATE and DELETE; statement triggers refuse TRUNCATE\\
+One hold, one settlement & \code{hold} checks for existing transactions; transitions are checked under the lock & Partial unique indexes on \code{ledger\_transactions}\\
+Matches the contracts & State machine and settlement code & Verified after the fact by the reconciliation report (Section~\ref{sec:impl-recon})\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The SRS proposed revoking UPDATE and DELETE privileges from the
+application's database role. The application connects as the owner of
+its tables, for which privilege revocation is ineffective, so triggers
+are used instead; they apply to the owner as well.
+
+\section{Interaction Sequences}
+\label{sec:sequences}
+
+\subsection{Award and escrow hold}
+
+Figure~\ref{fig:seq-award} shows the order of operations when a poster
+accepts an applicant. The order is what makes the operation safe. The
+idempotency key is looked up first, so a retried request replays the
+stored answer and cannot hold funds twice. The key is then
+\emph{claimed} by inserting its row before the work runs; a concurrent
+request carrying the same key blocks on the unique index until the
+first commits, and then replays its answer. The gig row is locked before
+the application is re-read, which serialises every decision on that
+gig. The poster's AVAILABLE account row is locked before its balance is
+read, which serialises concurrent awards by the same poster so that two
+awards cannot both spend the same balance.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/seq-award.tex}}
+  \caption{Sequence diagram: awarding an applicant and holding funds in
+    escrow, as implemented in \code{PATCH /applications/\{id\}}.}
+  \label{fig:seq-award}
+\end{figure}
+
+\subsection{Deliverable submission}
+
+Figure~\ref{fig:seq-delivery} shows the three-step upload protocol and
+the download path; Section~\ref{sec:impl-delivery} explains it in
+detail.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/seq-delivery.tex}}
+  \caption{Sequence diagram: deliverable upload through a signed
+    address, verification and download.}
+  \label{fig:seq-delivery}
+\end{figure}
+
+\subsection{Activity: dispute resolution}
+
+Figure~\ref{fig:dispute} is the activity diagram for disputes, from the
+two ways a contract can become disputed to the administrator's ruling.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.85\textwidth}{!}{\input{figures/tikz/dispute.tex}}
+  \caption{Activity diagram: dispute raising and resolution.}
+  \label{fig:dispute}
+\end{figure}
+
+\subsection{Activity: automatic settlement}
+
+Figure~\ref{fig:sweeper} shows how the timeout sweeper is triggered in
+each deployment mode and what one pass does.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.9\textwidth}{!}{\input{figures/tikz/sweeper.tex}}
+  \caption{Activity diagram: triggers and steps of one sweeper pass.}
+  \label{fig:sweeper}
+\end{figure}
+
+\section{Deployment Architecture}
+\label{sec:deploy-arch}
+
+Figure~\ref{fig:deployment} shows the production deployment. Vercel
+serves the built SPA as static files and routes \code{/api/*},
+\code{/media/*}, \code{/health} and the API documentation to a single
+Python function that wraps the FastAPI application. The function and
+the Neon PostgreSQL database both run in the Singapore region. Uploaded
+files are stored in the database, so nothing depends on the function's
+ephemeral filesystem, and Vercel Cron calls the internal sweep endpoint
+once a day as a backstop for the request-driven sweeper.
+Section~\ref{sec:impl-deploy} describes the changes this required.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/tikz/deployment.tex}}
+  \caption{Production deployment on Vercel and Neon.}
+  \label{fig:deployment}
+\end{figure}

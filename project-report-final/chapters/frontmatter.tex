@@ -1,0 +1,120 @@
+% =====================================================================
+% Front matter: acknowledgement, abstract, lists, abbreviations
+% =====================================================================
+
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+
+We thank our project supervisor, Dr.\ Anushka, for guiding the project
+from the proposal in August 2026 through the requirements
+specification, the mid-semester evaluation and this final report, and
+for the feedback that shaped its scope. We also thank the Computer
+Science and Engineering Department of Thapar Institute of Engineering
+and Technology for the UCS503P Software Engineering course framework
+within which CampusGig was planned, specified, built and evaluated.
+
+\vspace{1cm}
+\noindent
+\begin{tabular}{@{}ll@{}}
+Shashwat Narwal & \texttt{1024240045}\\
+Mohd Arham & \texttt{1024240051}\\
+Krish Gakhar & \texttt{1024240060}\\
+Ineshvir Singh & \texttt{1024240067}
+\end{tabular}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Students on a residential campus routinely exchange small pieces of
+paid work, such as poster design, tutoring, event photography and
+proofreading, through group chats that offer no membership check, no
+record of what was agreed and no protection for either side of the
+payment. CampusGig is a web marketplace that gives this activity a
+structured and accountable home for one institution. Registration is
+restricted on the server to addresses whose domain is exactly
+\code{thapar.edu}. A student posts a gig with a budget and a deadline;
+other students apply, optionally naming their own price, and the poster
+may counter-offer. Awarding a gig creates a contract with frozen terms
+whose lifecycle is an explicit eleven-transition state machine, and
+moves the agreed amount into escrow on an append-only double-entry
+ledger kept in integer paise. The worker uploads deliverables through
+short-lived HMAC-signed addresses, and the server re-hashes every stored
+file with SHA-256 before accepting it. The poster can confirm, request a
+bounded number of revisions or raise a dispute; a background sweeper
+releases payment when a 72-hour review window lapses and opens a dispute
+when a delivery deadline passes. Administrators resolve disputes from an
+evidence timeline, take down prohibited gigs, manage roles and run a
+ten-check ledger reconciliation, and every money movement and
+administrative action is written to an append-only audit log in the same
+database transaction.
+
+The system is a React and TypeScript single-page application, a FastAPI
+service organised into router, service, repository and model layers,
+and a PostgreSQL schema of fifteen tables built by ten Alembic
+migrations. Database triggers enforce balanced ledger transactions, the
+absence of overdrafts and the immutability of evidence. The application
+is deployed on Vercel with a Neon PostgreSQL database. For this report
+the automated suites were re-executed: all 256 backend tests pass
+against PostgreSQL with the real migrations, and all 67 frontend tests
+pass together with type checking, linting and a production build.
+Payments are simulated by design; no payment gateway exists and no real
+money moves.
+
+\vspace{0.5em}
+\noindent\textbf{Keywords:} gig marketplace, escrow, double-entry
+ledger, idempotency, state machine, FastAPI, PostgreSQL, React,
+serverless deployment.
+
+\cleardoublepage
+\tableofcontents
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+
+\begin{longtable}{@{}L{0.2\textwidth}L{0.72\textwidth}@{}}
+\toprule
+\textbf{Abbreviation} & \textbf{Meaning}\\
+\midrule
+\endhead
+API & Application Programming Interface\\
+BR & Business rule (SRS identifier prefix)\\
+CORS & Cross-Origin Resource Sharing\\
+CRUD & Create, Read, Update, Delete\\
+CSRF & Cross-Site Request Forgery\\
+DFD & Data Flow Diagram\\
+E2E & End-to-end (testing)\\
+ER & Entity--Relationship\\
+FK & Foreign key\\
+FR & Functional requirement (SRS identifier prefix)\\
+HMAC & Hash-based Message Authentication Code\\
+HTTP(S) & Hypertext Transfer Protocol (Secure)\\
+IDOR & Insecure Direct Object Reference\\
+JSON & JavaScript Object Notation\\
+JWT & JSON Web Token\\
+NFR & Non-functional requirement (SRS identifier prefix)\\
+ORM & Object--Relational Mapping\\
+PK & Primary key\\
+REST & Representational State Transfer\\
+SHA-256 & Secure Hash Algorithm, 256-bit digest\\
+SPA & Single-Page Application\\
+SQL & Structured Query Language\\
+SRS & Software Requirements Specification\\
+TTL & Time To Live\\
+UI & User Interface\\
+UML & Unified Modeling Language\\
+UPI & Unified Payments Interface\\
+URL & Uniform Resource Locator\\
+UUID & Universally Unique Identifier\\
+XSS & Cross-Site Scripting\\
+\bottomrule
+\end{longtable}

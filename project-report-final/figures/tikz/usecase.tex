@@ -1,0 +1,61 @@
+\begin{tikzpicture}[uc/.style={usecase, minimum width=22mm, text width=17mm, minimum height=9mm, inner sep=0pt},
+    band/.style={draw=cggrey!60, fill=cggreylight!60, rounded corners=3pt},
+    inc/.style={->, dashed, draw=cgaccent, thick}]
+  \def\yV{0}\def\yS{-1.7}\def\yP{-3.4}\def\yW{-5.1}\def\yA{-6.8}\def\yT{-8.5}
+  % bands
+  \foreach \y in {\yV,\yS,\yP,\yW,\yA,\yT}
+    \fill[band] (1.25,\y+0.72) rectangle (13.95,\y-0.72);
+  \draw[thick, cggrey, rounded corners=4pt] (1.05,1.15) rectangle (17.0,-9.4);
+  \node[font=\footnotesize\bfseries, anchor=north east] at (16.9,1.12) {CampusGig};
+
+  % actors
+  \actor{vis}{0,\yV}{Visitor}
+  \actor{stu}{0,\yS}{Student}
+  \actor{pos}{0,\yP}{Poster}
+  \actor{wor}{0,\yW}{Worker}
+  \actor{adm}{0,\yA}{Administrator}
+  \actor{sch}{0,\yT}{Scheduler\\(sweeper)}
+  \draw[-{Triangle[open, length=2.5mm, width=2.5mm]}, thick] (0,\yP+0.65) -- (0,\yS-0.8);
+  \draw[thick] (-0.25,\yW+0.45) -- (-0.6,\yW+0.45) |- (0,\yP+0.95);
+  \foreach \a/\y in {vis/\yV, stu/\yS, adm/\yA, sch/\yT} \draw[thick] (0.3,\y) -- (1.25,\y);
+  \draw[thick] (0.3,\yP) -- (1.25,\yP);
+  \draw[thick] (0.3,\yW) -- (1.25,\yW);
+
+  % use cases
+  \node[uc] at (2.6,\yV) {Register (\code{@thapar.edu})};
+  \node[uc] at (5.1,\yV) {Log in, log out};
+
+  \node[uc] at (2.6,\yS) {Browse, search and filter gigs};
+  \node[uc] at (5.1,\yS) {Manage profile and files};
+  \node[uc] at (7.6,\yS) {View reputation};
+  \node[uc] at (10.1,\yS) {Rate counterparty};
+  \node[uc] (topup) at (12.6,\yS) {Top up wallet (simulated)};
+
+  \node[uc] at (2.6,\yP) {Post, edit, withdraw gig};
+  \node[uc] at (5.1,\yP) {Counter-offer};
+  \node[uc] at (7.6,\yP) {Request revision};
+  \node[uc] (award) at (10.1,\yP) {Award applicant};
+  \node[uc] (confirm) at (12.6,\yP) {Confirm delivery};
+
+  \node[uc] at (2.6,\yW) {Apply, optionally with a bid};
+  \node[uc] at (5.1,\yW) {Withdraw application};
+  \node[uc] at (7.6,\yW) {Accept counter-offer};
+  \node[uc] at (10.1,\yW) {Upload deliverable};
+  \node[uc] at (12.6,\yW) {Raise dispute (either party)};
+
+  \node[uc] at (2.6,\yA) {Take down gig};
+  \node[uc] at (5.1,\yA) {Grant or revoke admin};
+  \node[uc] at (7.6,\yA) {Run reconciliation};
+  \node[uc] at (10.1,\yA) {Read audit log and stats};
+  \node[uc] (resolve) at (12.6,\yA) {Resolve dispute};
+
+  \node[uc] (timeout) at (10.1,\yT) {Release on review timeout};
+  \node[uc] at (12.6,\yT) {Dispute missed deadline};
+
+  \node[usecase, fill=cgaccentlight, draw=cgaccent, text width=20mm, minimum height=24mm] (post) at (15.7,\yP-0.8) {Post balanced ledger transaction and audit entry};
+  \draw[inc] (topup.east) -- (post.north west);
+  \draw[inc] (award.north east) to[out=30, in=150] (post.north);
+  \draw[inc] (confirm.east) -- (post.west |- confirm.east);
+  \draw[inc] (resolve.east) -- (post.south west);
+  \draw[inc] (timeout.north east) to[out=10, in=-90] (post.south);
+\end{tikzpicture}

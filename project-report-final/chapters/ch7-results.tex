@@ -1,0 +1,428 @@
+% =====================================================================
+\chapter{Results and Discussion}
+\label{ch:results}
+% =====================================================================
+
+This chapter presents the completed system, walks through the deployed
+application, maps the requirements to their implementation and
+evidence, assesses the objectives, and discusses performance,
+limitations and the main technical challenges.
+
+\section{Implemented Features}
+
+All eight milestones of the project plan are implemented:
+
+\begin{enumerate}[label=\textbf{M\arabic*}, leftmargin=*]
+\item Institutional signup, login, logout, server-side sessions,
+  protected routes, and gig browsing with search, filters, sorting and
+  pagination.
+\item Gig posting, editing and withdrawal; profiles with a picture and a
+  resume; file storage on disk or in the database.
+\item Applications with optional priced bids, poster counter-offers,
+  applicant withdrawal, award and decline, and the applied-gigs report.
+\item Contracts with frozen terms, the eleven-transition state machine
+  and an append-only status history.
+\item Accounts, the double-entry ledger, escrow holds and settlements,
+  idempotency keys and the wallet with simulated top-ups.
+\item Signed-URL deliverable upload with hash verification, revisions,
+  disputes, the administrator's evidence timeline and rulings, and the
+  timeout sweeper.
+\item Ratings on settled contracts and a reputation summary derived on
+  every read.
+\item Takedowns, audited role management, ledger reconciliation,
+  platform statistics and the append-only audit log.
+\end{enumerate}
+
+\noindent In addition, the application is deployed to Vercel and Neon
+with database-backed file storage and a request-driven sweeper.
+
+\section{Walkthrough of the Deployed Application}
+\label{sec:walkthrough}
+
+The screenshots in this section were captured by the project team from
+the deployed application. The resume limit of 4\,MB visible in
+Figure~\ref{fig:ui-profile} is the production setting, which differs
+from the 5\,MB development default.
+
+\paragraph{Gig board.} Figure~\ref{fig:ui-board} shows the board after
+sign-in: a welcome banner with the number of open gigs, the live
+statistics strip (registered students and new students this week, open
+gigs and total posted, contracts completed and in progress, and the
+average rating), a scrolling category strip, the budget, deadline and
+sort controls, and gig cards with category, state and expected effort.
+The sidebar holds \emph{Post a gig} and the navigation.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/ui-gigs-board.jpg}
+  \caption{Gig board with live platform statistics, category strip and
+    filter controls.}
+  \label{fig:ui-board}
+\end{figure}
+
+\paragraph{Gig detail.} Figure~\ref{fig:ui-detail} shows a gig as an
+applicant sees it: the scope, a summary with pay, deadline and days
+remaining, expected effort and status, the poster's roll number,
+department and batch (never their email), and the poster's reputation
+recomputed from settled contracts, split into the worker and poster
+capacities.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/ui-gig-detail.jpg}
+  \caption{Gig detail as seen by a prospective applicant, including the
+    poster's derived reputation.}
+  \label{fig:ui-detail}
+\end{figure}
+
+\paragraph{Settled contract.} Figure~\ref{fig:ui-contract} shows a
+contract after the full lifecycle. The frozen terms are displayed
+separately from the live gig; the deliverable is listed with its size
+and full SHA-256 digest; both parties' ratings are shown and marked as
+final; the agreement panel shows the agreed amount of \Rs 1,700, an
+escrow balance of zero after release, the deadline, revisions used
+(0 of 2) and both parties; and the status history lists the three
+transitions with their actors. The note at the foot states that wallet
+balances are simulated.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.8\textheight,keepaspectratio]{figures/ui-contract.jpg}
+  \caption{A released contract: frozen terms, deliverable with its
+    SHA-256, ratings, agreement with nothing left in escrow, and status
+    history.}
+  \label{fig:ui-contract}
+\end{figure}
+
+\paragraph{Profile.} Figure~\ref{fig:ui-profile} shows a student's
+profile with the picture, the description editor, the resume panel with
+the production size limit, the read-only signup details, and the
+reputation panel with the score distribution and the most recent
+comment, shown without the rater's identity.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{figures/ui-profile.jpg}
+  \caption{Student profile with signup details, resume upload and the
+    derived reputation panel.}
+  \label{fig:ui-profile}
+\end{figure}
+
+\paragraph{Administration and reconciliation.} Figure~\ref{fig:ui-admin}
+shows the administrator's overview: registered users, open gigs, the
+amount in escrow and open disputes; breakdowns of gigs, applications and
+contracts; the total of simulated top-ups; and a reconciliation run in
+which all ten checks passed on the deployed ledger. In that run the
+platform account held $-$\Rs 11,000.00 and student balances summed to
+\Rs 11,000.00, which is check~3 and check~4 of
+Section~\ref{sec:impl-recon} in concrete form.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.8\textheight,keepaspectratio]{figures/ui-admin-reconciliation.jpg}
+  \caption{Administration overview and a reconciliation report with all
+    ten checks passing.}
+  \label{fig:ui-admin}
+\end{figure}
+
+\paragraph{Audit log.} Figure~\ref{fig:ui-audit} shows the audit log
+filtered to all entries: reconciliation runs, a wallet top-up, a gig
+takedown with its reason, and the bootstrap of the first administrator
+from the command line, recorded with the system as the actor.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/ui-audit-log.jpg}
+  \caption{Audit log with money movements and administrative actions,
+    including a system-initiated role change.}
+  \label{fig:ui-audit}
+\end{figure}
+
+\paragraph{Responsive layout.} On narrow screens the sidebar becomes a
+scrolling tab bar (Figure~\ref{fig:ui-phone}). A frontend test verifies
+that administrative destinations are hidden from students in this bar.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[height=0.42\textheight]{figures/ui-phone-gigs.jpg}
+  \caption{Gig board at phone width.}
+  \label{fig:ui-phone}
+\end{figure}
+
+\FloatBarrier
+\section{Worked Example of an Escrowed Contract}
+\label{sec:worked-example}
+
+Table~\ref{tab:worked} traces account balances through one contract,
+applying the entries of Table~\ref{tab:entries}. It is an illustration
+derived from the implemented rules, not a measurement. A poster tops up
+\Rs 5,000, awards a gig to a worker at an agreed \Rs 1,700, receives one
+delivery, and confirms it. The last row shows the alternative outcome
+of a dispute ruled as a 60/40 split instead of a confirmation.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Balances (in rupees) through one contract.}
+\label{tab:worked}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Step} & \textbf{Transaction} & \textbf{Platform} & \textbf{Poster avail.} & \textbf{Poster held} & \textbf{Worker avail.}\\
+\midrule
+Top-up & DEPOSIT & $-5000$ & 5000 & 0 & 0\\
+Award (1) & ESCROW\_HOLD & $-5000$ & 3300 & 1700 & 0\\
+Deliver (2) & none & $-5000$ & 3300 & 1700 & 0\\
+Confirm (5) & ESCROW\_RELEASE & $-5000$ & 3300 & 0 & 1700\\
+\midrule
+\emph{Instead:} split (11) & ESCROW\_SPLIT, $w = 1020$ & $-5000$ & 3980 & 0 & 1020\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In every row the four balances sum to zero, the held balance equals
+the agreed amount exactly while the contract is live and zero once it is
+settled, and no student balance is negative. These are the properties
+that the reconciliation report checks across the whole ledger.
+
+\section{Requirement-to-Implementation Mapping}
+\label{sec:mapping}
+
+Table~\ref{tab:mapping} maps each feature group of the SRS to the code
+that implements it and the tests that verify it. Requirement-level
+status is given in Tables~\ref{tab:fr} and~\ref{tab:nfr}.
+
+{\small
+\begin{longtable}{@{}L{2.6cm}L{5.4cm}L{5.2cm}@{}}
+\caption{Requirement-to-implementation mapping.}\label{tab:mapping}\\
+\toprule
+\textbf{Requirements} & \textbf{Implementation} & \textbf{Verification}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Requirements} & \textbf{Implementation} & \textbf{Verification}\\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+F1 (FR-1.1--1.16) & \code{auth\_service}, \code{core/security}, \code{api/deps}, \code{auth} router; migrations 0001--0002 & \code{test\_registration}, \code{test\_auth\_session}; \code{auth.test.tsx}, \code{validation.test.ts}\\
+F2 (FR-2.1--2.8) & \code{CurrentUser}/\code{AdminUser} dependencies; ownership checks in services; response schemas; \code{admin\_service.set\_role} & Authorization tests across all files; \code{test\_admin}\\
+F3 (FR-3.1--3.7) & \code{gig\_service}, \code{gig\_repo}, \code{gigs} router; migration 0007 & \code{test\_gigs}, \code{test\_applications}, \code{test\_gig\_edit\_and\_bids}; \code{bids.test.tsx}\\
+F4 (FR-4.1--4.9) & \code{application\_service}, \code{applications} router & \code{test\_applications}, \code{test\_gig\_edit\_and\_bids}; \code{bids.test.tsx}, \code{myLists.test.tsx}\\
+F5 (FR-5.1--5.8) & \code{profile\_service}, \code{storage\_service}, \code{media} router, \code{file\_repo}; migration 0010 & \code{test\_profile}, \code{test\_production}\\
+F6 (FR-6.1--6.7) & \code{contract\_service.TRANSITIONS}, \code{contract\_repo} locks; migration 0004 & \code{test\_contracts}, \code{test\_delivery}; \code{contracts.test.tsx}\\
+F7 (FR-7.1--7.7) & \code{ledger\_service}, \code{escrow\_service}, \code{idempotency\_service}, \code{wallet} router; migration 0005 & \code{test\_ledger}; \code{wallet.test.tsx}\\
+F8 (FR-8.1--8.5) & \code{delivery\_service}, \code{object\_store}, \code{storage} router, \code{dispute\_service}, \code{sweeper\_service}; migration 0006 & \code{test\_delivery}, \code{test\_production}; \code{delivery.test.tsx}\\
+F8 (FR-8.6--8.7) & \code{rating\_service}, \code{rating\_repo}, \code{users} router; migration 0008 & \code{test\_ratings}; \code{ratings.test.tsx}\\
+F8 (FR-8.8), NFR-20 & \code{admin\_service}, \code{reconciliation\_service}, \code{audit\_repo}, \code{stats\_service}; migration 0009 & \code{test\_admin}; \code{admin.test.tsx}\\
+F9 (FR-9.1--9.4) & Exception handlers in \code{main.py}, \code{core/errors}, \code{health} router & \code{test\_health\_and\_model}; error-code assertions throughout\\
+Deployment & \code{vercel.json}, \code{api/index.py}, \code{core/config}, \code{db/session}, \code{jobs/sweeper}, \code{internal} router & \code{test\_production}\\
+\end{longtable}
+}
+
+\section{Achievement of Objectives}
+\label{sec:objectives-status}
+
+Table~\ref{tab:objectives} records the status of each objective of
+Section~\ref{sec:objectives} and the evidence on which it rests. Only
+the tenth is not fully met, because its performance part depends on
+measurements that cannot be reproduced from the repository.
+
+\begin{table}[!ht]
+\centering\small
+\caption{Status of the project objectives of Section~\ref{sec:objectives}.}
+\label{tab:objectives}
+\begin{tabularx}{\textwidth}{@{}l L{3.4cm} L{1.7cm} Y@{}}
+\toprule
+& \textbf{Objective} & \textbf{Status} & \textbf{Evidence}\\
+\midrule
+O1 & Institutional access & Met & Whole-domain check; 29 registration tests pass\\
+O2 & Revocable sessions & Met & Session table; 15 session tests pass\\
+O3 & Gig board & Met & 16 listing and 23 edit/withdraw/bid tests pass\\
+O4 & Applications and bids & Met & 28 application and 23 bid tests pass; concurrency test\\
+O5 & Contracts and escrow & Met & 5 contract and 28 ledger tests pass; database triggers\\
+O6 & Delivery and disputes & Met & 25 delivery tests pass, including the sweeper race\\
+O7 & Ratings and reputation & Met & 15 rating tests pass\\
+O8 & Administration & Met & 31 administration tests pass; reconciliation shown in production (Figure~\ref{fig:ui-admin})\\
+O9 & Production deployment & Met & Deployment configuration in the repository; database storage tested; screenshots from production\\
+O10 & Verification & Partly met & 256 backend and 67 frontend tests pass on the real schema; NFR-5 and NFR-6 measured by the team but not reproducible from the repository\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Performance Evaluation}
+\label{sec:perf}
+
+The SRS requires that NFR-5 (95\% of API requests within one second
+with 50 concurrent students) and NFR-6 (first page of the gig board
+within three seconds) be measured rather than assumed, or restated with
+measured values (acceptance criterion~7).
+
+\paragraph{Measurements reported by the project team.} The previous
+version of this report records the following measurements against the
+production deployment from a development laptop. The load generator,
+the browser-timing script and their raw output are \emph{not} included
+in the repository, so these figures could not be re-executed or
+independently verified for this revision and should be read as reported
+results.
+
+\begin{itemize}
+\item \textbf{NFR-5.} Fifty concurrent signed-in virtual users each made
+  40 requests over the gig list, gig detail, statistics, applications
+  and wallet endpoints (2\,000 requests per run). Table~\ref{tab:nfr5}
+  gives the reported runs. The 95th percentile stayed between 593 and
+  652\,ms. Run~1 failed to connect before generating load and is
+  excluded; run~2 had 8 failed requests (0.4\%) whose cause was not
+  recorded. An earlier exploratory run, made while new function
+  instances were starting, showed a 95th percentile of 3.2\,s on each
+  user's first endpoint; cold starts during scale-out are the main
+  source of tail latency on this platform.
+\item \textbf{NFR-6.} Measured in Chromium from navigation until the
+  first gig card is visible for a signed-in student: with a cold cache,
+  14 samples gave medians of 2.39\,s and 2.75\,s in two series, 10 of 14
+  below three seconds and a maximum of 5.9\,s; with a warm cache, 7
+  samples gave a median of 0.99\,s and a maximum of 1.15\,s. The team
+  attributes the cold-cache cost to sequential round trips (page,
+  script, session check, gigs and statistics) through the hosting
+  platform rather than to slow queries, because \code{/health}, which
+  touches no database, took about as long as \code{/health/db}.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption{NFR-5 load test as reported by the project team (50 concurrent
+  users, production). Not reproducible from the repository.}
+\label{tab:nfr5}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Run & Requests & Errors & p50 (ms) & p95 (ms) & p99 (ms) & Under 1\,s\\
+\midrule
+2 & 2\,000 & 8 & 303 & 611 & 1\,337 & 98.0\%\\
+3 & 2\,000 & 0 & 289 & 593 & 1\,038 & 99.0\%\\
+4 & 2\,000 & 0 & 296 & 652 & 1\,455 & 98.0\%\\
+5 & 2\,000 & 0 & 278 & 617 & 861 & 99.6\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Interpretation.} If the reported figures are accepted, NFR-5
+is met and NFR-6 is met for returning visitors and restated for first
+visits, whose median is under three seconds but about a quarter of
+which were slower. Because the evidence is not reproducible, this
+report treats both requirements as \emph{reported} rather than verified
+(Table~\ref{tab:nfr}).
+
+\paragraph{Reproducible benchmarking methodology.} To turn the reported
+figures into verifiable results, the following procedure is proposed:
+
+\begin{enumerate}
+\item Commit the load script (for example with Locust or k6) and the
+  browser-timing script (Playwright) to the repository, with their
+  configuration.
+\item Seed a dedicated environment with a fixed, documented data set
+  using the seeder, and record the database size.
+\item Record the environment: region, plan, client location and network,
+  and software versions.
+\item Warm up for a fixed period, then run at least five runs of fixed
+  duration at 10, 25 and 50 virtual users, storing every request's
+  latency and status as CSV.
+\item Report p50, p95 and p99 latency, throughput and error rate per run
+  with the raw files, and separate cold-start and steady-state samples.
+\item For NFR-6, report cold-cache and warm-cache distributions over at
+  least 30 samples each.
+\end{enumerate}
+
+\section{Limitations}
+\label{sec:limitations}
+
+The following limitations are present in the final build. They are
+stated precisely so that they are not mistaken for implemented
+features.
+
+\begin{enumerate}
+\item \textbf{No email ownership verification} (FR-1.17, NFR-9). Anyone
+  who types an unused \code{@thapar.edu} address can register; the
+  domain check is the whole of the access control.
+\item \textbf{Simulated money without a cap on top-ups.} Any student can
+  add up to \Rs 10,00,000 per simulated deposit, any number of times.
+  This is appropriate for a demonstration but means that balances carry
+  no economic meaning.
+\item \textbf{Password policy behind current guidance.} The rule of at
+  least eight characters with a letter and a digit predates NIST SP
+  800-63B-4, which requires passwords used as a single authentication
+  factor to be at least 15 characters and forbids composition
+  rules~\cite{nist2025sp80063b4}. No breached-password screening is
+  performed.
+\item \textbf{No network-level rate limiting} (NFR-19). Per-account
+  lockout slows guessing against one account, but it also lets anyone
+  who knows a student's email lock that account for fifteen minutes, and
+  it does not limit guessing spread across many accounts.
+\item \textbf{CSRF protection relies on \code{SameSite=Lax}} and on the
+  absence of state-changing GET endpoints; there is no anti-CSRF token.
+\item \textbf{Capability links.} A signed download link is a bearer
+  credential for 300 seconds, and avatars and resumes are available to
+  any signed-in user who knows their random path.
+\item \textbf{No upload scanning} (NFR-21); deliverables are only ever
+  served as downloads. Uploads that are never submitted are not cleaned
+  up.
+\item \textbf{Manual hash comparison.} The administrator sees each
+  deliverable's recorded hash but compares a downloaded file with it
+  using an external tool.
+\item \textbf{Settlement timing in production.} Without a background
+  thread, the sweeper runs when API traffic arrives or at the daily
+  cron. With no traffic, an expired review window may therefore be
+  settled up to about a day late; the 72-hour window is a minimum, not
+  an exact time.
+\item \textbf{Audit immutability is enforced against the application,}
+  not against a database operator who can disable triggers.
+\item \textbf{Permission rules are distributed} across services rather
+  than expressed in one place (FR-2.9), and pattern-matching search
+  will need a full-text index at larger scale (NFR-4).
+\item \textbf{Platform constraints.} A single region, a 4\,MB upload
+  limit and cold starts on the hosting platform; no notifications, so
+  users must check the application for changes.
+\item \textbf{Evidence gaps.} End-to-end and performance scripts are not
+  in the repository, and the frontend tests mock the API, so the
+  agreement between frontend types and backend schemas is checked only
+  by the manual end-to-end runs reported by the team.
+\end{enumerate}
+
+\section{Technical Challenges and Solutions}
+
+\paragraph{Exactly-once settlement under concurrency.} A poster's
+confirmation and the sweeper can fire at the same moment, and two
+awards can target the same balance. The solution combines three
+measures: every action locks the relevant row before reading its state;
+the state machine rejects an illegal second transition; and partial
+unique indexes make a second hold or settlement impossible even if the
+code were wrong. The concurrency tests exercise each race with real
+threads.
+
+\paragraph{Retries that move money.} A network failure after the server
+commits but before the client receives the answer would make a naive
+retry pay twice. Claiming the idempotency key \emph{before} the work
+and committing the stored response \emph{with} it means a retry either
+replays the answer or, if the first attempt failed, finds no claim and
+runs normally.
+
+\paragraph{Serverless hosting.} The move to Vercel removed the disk,
+the background thread and long-lived connections at once. Each was
+solved behind a setting (database file storage, request-driven sweeps
+with a cron backstop, a null connection pool with prepared statements
+disabled), so the development configuration and the test suite were
+unchanged.
+
+\paragraph{Defects found by running the system.} The team reports that
+several defects were found only by running the deployed system, and the
+code carries evidence of their fixes. The database file store first
+relied on a driver row count, which can be $-1$ for this kind of insert,
+so a second upload to the same key was silently accepted; it now asks
+the database which row was written (\code{RETURNING}). The phone tab bar
+showed administrator destinations to students; a frontend test now
+guards against this. A deployment ignore pattern intended for an old
+top-level folder also excluded the real code folders; the patterns are
+now anchored. The API client could not address its own origin when the
+base URL was empty; it now resolves relative to the page.
+
+\paragraph{Honest presentation of simulated value.} Every screen that
+shows money states that no real payment occurs, and the ``earned''
+figure is read from what escrow actually paid, so the interface never
+presents a label as a payment (NFR-28).

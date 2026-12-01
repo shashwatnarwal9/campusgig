@@ -1,0 +1,46 @@
+\begin{tikzpicture}[
+    ent/.style={entity, rectangle split, rectangle split parts=2, anchor=north,
+      rectangle split part fill={cgbluelight,white}, text width=38mm},
+  ]
+  \newcommand{\pk}[1]{\underline{#1}}
+  \newcommand{\fk}[1]{\textit{#1}}
+  \newcommand{\uq}{\textsc{uq}}
+  % Row 1
+  \node[ent] (sessions) at (0,0) {\textbf{sessions}\nodepart{second}\pk{id}\\\fk{user\_id}\\token\_hash \uq\\expires\_at};
+  \node[ent] (users) at (4.3,0) {\textbf{users}\nodepart{second}\pk{id}\\email (citext) \uq\\email\_hash (generated)\\password\_hash (bcrypt)\\roll\_no \uq, dept, batch\\role: STUDENT $|$ ADMIN\\failed\_login\_attempts,\\\quad locked\_until\\bio, avatar\_path,\\\quad resume\_path};
+  \node[ent] (audit) at (8.6,0) {\textbf{audit\_log}\nodepart{second}\pk{id}\\\fk{actor\_id} (null: system)\\action, target\_type,\\\quad target\_id\\details (jsonb)};
+  \node[ent] (accounts) at (12.9,0) {\textbf{accounts}\nodepart{second}\pk{id}\\\fk{owner\_id} (null: platform)\\kind: AVAILABLE $|$\\\quad HELD $|$ PLATFORM\\\uq(owner\_id, kind)};
+  % Row 2
+  \node[ent] (gigs) at (0,-4.5) {\textbf{gigs}\nodepart{second}\pk{id}\\\fk{poster\_id}\\title, description\\category, budget (numeric)\\deadline, duration\_days\\state: OPEN $|$ CLOSED $|$\\\quad WITHDRAWN $|$\\\quad TAKEN\_DOWN\\takedown\_reason,\\\quad \fk{taken\_down\_by\_id}, \dots};
+  \node[ent] (apps) at (4.3,-4.5) {\textbf{applications}\nodepart{second}\pk{id}\\\fk{gig\_id}, \fk{applicant\_id}\\message\\status: APPLIED,\\\quad ACCEPTED, REJECTED,\\\quad COMPLETED, WITHDRAWN\\bid\_paise, counter\_paise\\\uq(gig\_id, applicant\_id)};
+  \node[ent] (idem) at (8.6,-4.5) {\textbf{idempotency\_keys}\nodepart{second}\pk{id}\\\fk{user\_id}, key\\endpoint, request\_hash\\response\_body (jsonb)\\\uq(user\_id, key)};
+  \node[ent] (entries) at (12.9,-4.5) {\textbf{ledger\_entries}\nodepart{second}\pk{id}\\\fk{transaction\_id}\\\fk{account\_id}\\amount\_paise (bigint, $\neq 0$,\\\quad negative = debit)};
+  % Row 3
+  \node[ent] (contracts) at (2.15,-8.9) {\textbf{contracts}\nodepart{second}\pk{id}\\\fk{gig\_id} \uq\\\fk{application\_id} \uq\\\fk{worker\_id}\\gig\_title, gig\_description,\\\quad gig\_category (frozen)\\amount\_paise, deadline\\status (8 states)\\confirmation\_deadline\\revisions\_used};
+  \node[ent] (history) at (7.5,-8.9) {\textbf{contract\_status\_history}\nodepart{second}\pk{id}\\\fk{contract\_id}\\previous\_status, new\_status\\\fk{actor\_id} (null: sweeper)\\created\_at};
+  \node[ent] (txns) at (12.9,-8.9) {\textbf{ledger\_transactions}\nodepart{second}\pk{id}\\reason: DEPOSIT $|$\\\quad ESCROW\_HOLD $|$\\\quad ESCROW\_RELEASE $|$\\\quad ESCROW\_REFUND $|$\\\quad ESCROW\_SPLIT\\\fk{contract\_id} (null: deposit)\\\fk{actor\_id}\\partial \uq: one hold, one\\\quad settlement per contract};
+  % Row 4
+  \node[ent] (deliv) at (0,-14.1) {\textbf{deliverables}\nodepart{second}\pk{id}\\\fk{contract\_id}, \fk{uploader\_id}\\object\_key \uq\\sha256, size\_bytes\\filename, note};
+  \node[ent] (disputes) at (4.3,-14.1) {\textbf{disputes}\nodepart{second}\pk{id}\\\fk{contract\_id} \uq\\\fk{raised\_by\_id}\\\quad (null: sweeper)\\reason, outcome,\\\quad worker\_share\_paise\\resolution\_note,\\\quad \fk{resolved\_by\_id},\\\quad resolved\_at};
+  \node[ent] (ratings) at (8.6,-14.1) {\textbf{ratings}\nodepart{second}\pk{id}\\\fk{contract\_id}\\\fk{rater\_id}, \fk{ratee\_id}\\score (1 to 5), comment\\\uq(contract\_id, rater\_id)};
+  \node[ent] (files) at (12.9,-14.1) {\textbf{stored\_files}\nodepart{second}\pk{bucket, key}\\content (bytea)\\size\_bytes, sha256\\{\itshape no foreign keys}};
+
+  % Relationships
+  \draw[rel] (sessions.east) -- node[card, pos=0.15, above]{*} node[card, pos=0.85, above]{1} (sessions.east -| users.west);
+  \draw[rel] (audit.west -| users.east) -- node[card, pos=0.2, below]{0..1} node[card, pos=0.8, above]{*} (audit.west);
+  \draw[rel] (users.north) -- ++(0,0.35) -| node[card, pos=0.04, above]{1} node[card, pos=0.97, left]{2} (accounts.north);
+  \draw[rel] (users.south) -- node[card, pos=0.2, right]{1} node[card, pos=0.8, right]{*} (apps.north);
+  \draw[rel] ([yshift=5mm]users.south west) -| node[card, pos=0.1, above]{1} node[card, pos=0.93, left]{*} (gigs.north);
+  \draw[rel] ([yshift=5mm]users.south east) -| node[card, pos=0.1, above]{1} node[card, pos=0.93, right]{*} (idem.north);
+  \draw[rel] (gigs.east) -- node[card, pos=0.2, above]{1} node[card, pos=0.8, above]{*} (gigs.east -| apps.west);
+  \draw[rel] (gigs.south) -- ++(0,-0.25) -| node[card, pos=0.1, left]{1} node[card, pos=0.9, left]{0..1} ([xshift=-10mm]contracts.north);
+  \draw[rel] (apps.south) -- ++(0,-0.25) -| node[card, pos=0.1, right]{1} node[card, pos=0.9, right]{0..1} ([xshift=10mm]contracts.north);
+  \draw[rel] (history.west -| contracts.east) -- node[card, pos=0.2, above]{1} node[card, pos=0.8, above]{1..*} (history.west);
+  \draw[rel] ([yshift=-12mm]contracts.east) -- node[card, pos=0.04, below]{1} ++(6.3,0) |- node[card, pos=0.9, above]{0..*} (txns.west);
+  \draw[rel] (entries.south) -- node[card, pos=0.15, right]{2..*} node[card, pos=0.85, right]{1} (txns.north);
+  \draw[rel] (accounts.south) -- node[card, pos=0.2, right]{1} node[card, pos=0.8, right]{*} (entries.north);
+  \draw[rel] ([xshift=-12mm]contracts.south) -- ++(0,-0.2) -| node[card, pos=0.05, left]{1} node[card, pos=0.93, left]{*} (deliv.north);
+  \draw[rel] ([xshift=6mm]contracts.south) -- ++(0,-0.35) -| node[card, pos=0.05, right]{1} node[card, pos=0.9, left]{0..1} (disputes.north);
+  \draw[rel] ([xshift=13mm]contracts.south) -- ++(0,-0.5) -| node[card, pos=0.04, right]{1} node[card, pos=0.93, right]{0..2} (ratings.north);
+  \draw[rel, dashed] (deliv.south) |- ([yshift=-3mm]disputes.south) -| node[lbl, pos=0.25]{object\_key = key in bucket \code{deliverables} (database backend)} (files.south);
+\end{tikzpicture}
