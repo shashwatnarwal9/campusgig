@@ -185,7 +185,7 @@ On the first run you choose one password for all new accounts. Set it with
 `SEED_PASSWORD` or type it at the prompt. The password is never printed or
 saved, and rerunning doesn't reset it, so keep it somewhere safe.
 
-### Step 5 (optional): Real payments with Razorpay
+### Step 5: Real payments with Razorpay
 
 Without this step, **Add funds** stays simulated.
 
