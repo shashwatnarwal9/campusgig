@@ -1,6 +1,14 @@
 export interface WalletBalance {
   available_paise: number;
   held_paise: number;
+  /** Present when the server takes real payments through Razorpay. */
+  razorpay_key_id?: string;
+}
+
+export interface PaymentOrder {
+  key_id: string;
+  order_id: string;
+  amount_paise: number;
 }
 
 export type LedgerReason =

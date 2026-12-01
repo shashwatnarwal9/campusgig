@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     # instance and kept across redeploys.
     storage_backend: Literal["local", "database"] = "local"
 
+    # Razorpay (real UPI top-ups). Unset key id keeps the simulated top-up.
+    # The key id is public; the secrets never leave the server.
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: str | None = None
+    razorpay_webhook_secret: str | None = None
+
     # "null" opens a connection per request and closes it after, which suits
     # serverless functions behind a connection pooler (PgBouncer, Neon).
     database_pool: Literal["default", "null"] = "default"

@@ -16,9 +16,34 @@ class DepositRequest(BaseModel):
     amount_paise: Annotated[int, Field(strict=True, gt=0, le=MAX_DEPOSIT_PAISE)]
 
 
+# Razorpay refuses orders under Rs 1.
+MIN_GATEWAY_PAISE = 100
+
+
+class OrderRequest(BaseModel):
+    amount_paise: Annotated[int, Field(strict=True, ge=MIN_GATEWAY_PAISE, le=MAX_DEPOSIT_PAISE)]
+
+
+class OrderCreated(BaseModel):
+    key_id: str
+    order_id: str
+    amount_paise: int
+
+
+class ConfirmRequest(BaseModel):
+    # Goes into a gateway URL path, so only Razorpay's own id shape is accepted.
+    order_id: Annotated[str, Field(pattern=r"^order_[A-Za-z0-9]{1,40}$")]
+
+
+class ConfirmResult(BaseModel):
+    credited: bool
+
+
 class WalletBalance(BaseModel):
     available_paise: int
     held_paise: int
+    # Set on GET /wallet when real payments are on; the page then opens Checkout.
+    razorpay_key_id: str | None = None
 
 
 class WalletEntry(BaseModel):

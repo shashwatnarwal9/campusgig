@@ -38,3 +38,4 @@ deliverables/
 *.out
 *.run.xml
 *.toc
+.gstack/

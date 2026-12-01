@@ -261,3 +261,21 @@ class MediaNotFound(DomainError):
     status_code = 404
     code = "media_not_found"
     message = "That file does not exist."
+
+
+class PaymentNotFound(DomainError):
+    status_code = 404
+    code = "payment_not_found"
+    message = "That payment was not found."
+
+
+class PaymentGatewayError(DomainError):
+    status_code = 502
+    code = "payment_gateway_error"
+    message = "The payment gateway could not be reached. Try again shortly."
+
+
+class SimulatedDepositsDisabled(DomainError):
+    status_code = 409
+    code = "simulated_deposits_disabled"
+    message = "Add funds by paying through the payment gateway."

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 
 import { ApplicantList } from '../components/applications/ApplicantList';
 import { ApplyPanel } from '../components/applications/ApplyPanel';
@@ -28,6 +28,9 @@ type Status = 'loading' | 'ready' | 'missing' | 'error';
 export function GigDetailsPage() {
   const { gigId } = useParams<{ gigId: string }>();
   const { user } = useAuth();
+  // Owned gigs open under /my-gigs so the sidebar and back link stay on My Gigs.
+  const fromMine = useLocation().pathname.startsWith('/my-gigs');
+  const back = fromMine ? { to: '/my-gigs', label: 'Back to my gigs' } : { to: '/gigs', label: 'Back to gigs' };
   const [gig, setGig] = useState<GigDetail | null>(null);
   const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -81,8 +84,8 @@ export function GigDetailsPage() {
           title="Gig not found"
           description="This gig may have been closed or the link is wrong."
           action={
-            <Link className="btn btn--primary" to="/gigs">
-              Back to gigs
+            <Link className="btn btn--primary" to={back.to}>
+              {back.label}
             </Link>
           }
         />
@@ -94,8 +97,8 @@ export function GigDetailsPage() {
     return (
       <div className="gig-details">
         <Alert tone="error">{error ?? 'Could not load this gig.'}</Alert>
-        <Link className="btn btn--secondary" to="/gigs">
-          Back to gigs
+        <Link className="btn btn--secondary" to={back.to}>
+          {back.label}
         </Link>
       </div>
     );
@@ -111,8 +114,8 @@ export function GigDetailsPage() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: 'easeOut' }}
     >
-      <Link className="gig-details__back" to="/gigs">
-        &larr; Back to gigs
+      <Link className="gig-details__back" to={back.to}>
+        &larr; {back.label}
       </Link>
 
       <header className="gig-details__header">

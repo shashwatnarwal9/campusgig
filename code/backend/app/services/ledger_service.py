@@ -4,8 +4,9 @@
 the database checks it again at commit. Nothing here commits: the caller commits
 the ledger effect together with the operational change that caused it.
 
-No real money moves. A deposit is simulated value entering from the platform
-account; there is no payment gateway.
+A deposit is value entering from the platform account: either a real payment
+confirmed by the gateway (see payment_service) or, with no gateway configured,
+a simulated top-up.
 """
 
 import uuid
@@ -26,6 +27,7 @@ def post(
     entries: list[tuple[uuid.UUID, int]],
     contract_id: uuid.UUID | None = None,
     actor_id: uuid.UUID | None = None,
+    external_ref: str | None = None,
 ) -> LedgerTransaction:
     if len(entries) < 2:
         raise ValueError("A ledger transaction needs at least two entries.")
@@ -34,7 +36,12 @@ def post(
     if sum(amount for _, amount in entries) != 0:
         raise ValueError("A ledger transaction must sum to zero.")
     transaction = ledger_repo.create_transaction(
-        db, reason=reason, entries=entries, contract_id=contract_id, actor_id=actor_id
+        db,
+        reason=reason,
+        entries=entries,
+        contract_id=contract_id,
+        actor_id=actor_id,
+        external_ref=external_ref,
     )
     _audit(db, transaction, entries)
     return transaction
@@ -77,8 +84,11 @@ def open_accounts(db: Session, user: User) -> None:
     ledger_repo.ensure_user_accounts(db, user.id)
 
 
-def deposit(db: Session, user: User, amount_paise: int) -> LedgerTransaction:
-    """Simulated top-up: the platform account funds the student's available account."""
+def deposit(
+    db: Session, user: User, amount_paise: int, external_ref: str | None = None
+) -> LedgerTransaction:
+    """Top-up: the platform account funds the student's available account.
+    `external_ref` is the gateway order id for a real payment."""
     platform = ledger_repo.get_platform_account(db)
     available = ledger_repo.get_user_account(db, user.id, AccountKind.AVAILABLE)
     return post(
@@ -86,6 +96,7 @@ def deposit(db: Session, user: User, amount_paise: int) -> LedgerTransaction:
         reason=LedgerReason.DEPOSIT,
         entries=[(platform.id, -amount_paise), (available.id, amount_paise)],
         actor_id=user.id,
+        external_ref=external_ref,
     )
 
 

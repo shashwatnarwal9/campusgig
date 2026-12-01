@@ -89,7 +89,7 @@ export function MyGigsPage() {
               </div>
 
               <h2 className="gig-card__title">
-                <Link to={`/gigs/${gig.id}`}>{gig.title}</Link>
+                <Link to={`/my-gigs/${gig.id}`}>{gig.title}</Link>
               </h2>
               <p className="gig-card__description">
                 {gig.description.length > 160
@@ -112,7 +112,7 @@ export function MyGigsPage() {
                 <span>Posted {formatPostedAgo(gig.created_at)}</span>
               </footer>
 
-              <Link className="btn btn--primary btn--full" to={`/gigs/${gig.id}`}>
+              <Link className="btn btn--primary btn--full" to={`/my-gigs/${gig.id}`}>
                 View gig and applicants
               </Link>
             </article>
@@ -125,7 +125,7 @@ export function MyGigsPage() {
       <PostGigDialog
         open={posting}
         onClose={() => setPosting(false)}
-        onCreated={(gig) => navigate(`/gigs/${gig.id}`)}
+        onCreated={(gig) => navigate(`/my-gigs/${gig.id}`)}
       />
     </div>
   );

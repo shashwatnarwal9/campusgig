@@ -10,13 +10,16 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
 import { TextField } from '../components/ui/TextField';
 import { formatPaise, formatPostedAgo, rupeesToPaise } from '../lib/format';
+import { payWithRazorpay } from '../lib/razorpay';
 import { errorMessage, newIdempotencyKey } from '../services/apiClient';
 import { walletApi } from '../services/walletApi';
 import type { Page } from '../types/gig';
 import type { LedgerReason, WalletBalance, WalletEntry } from '../types/wallet';
 
-/** Matches the backend cap on a single simulated top-up. */
+/** Matches the backend cap on a single top-up. */
 const MAX_DEPOSIT_PAISE = 1_000_000_00;
+/** Razorpay refuses orders under ₹1. */
+const MIN_GATEWAY_PAISE = 1_00;
 
 const REASON_LABELS: Record<LedgerReason, string> = {
   DEPOSIT: 'Funds added',
@@ -84,6 +87,14 @@ export function WalletPage() {
       setAmountError(`A single top-up can be at most ${formatPaise(MAX_DEPOSIT_PAISE)}.`);
       return;
     }
+    if (balance?.razorpay_key_id) {
+      if (paise < MIN_GATEWAY_PAISE) {
+        setAmountError(`A top-up must be at least ${formatPaise(MIN_GATEWAY_PAISE)}.`);
+        return;
+      }
+      await payOnline(paise);
+      return;
+    }
 
     pendingKey.current ??= newIdempotencyKey();
     setSaving(true);
@@ -96,6 +107,38 @@ export function WalletPage() {
       else setPage(1);
     } catch (caught) {
       setDepositError(errorMessage(caught));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const payOnline = async (paise: number) => {
+    setSaving(true);
+    let orderId: string | null = null;
+    try {
+      const order = await walletApi.createOrder(paise);
+      orderId = order.order_id;
+      if (!(await payWithRazorpay(order))) return;
+      const { credited } = await walletApi.confirmPayment(order.order_id);
+      setAmount('');
+      setNotice(
+        credited
+          ? `${formatPaise(paise)} added to your available balance.`
+          : 'Payment received. It will show in your balance within a minute.',
+      );
+      if (page === 1) await load();
+      else setPage(1);
+    } catch (caught) {
+      if (caught instanceof Error && caught.message === 'checkout-unavailable') {
+        setDepositError('Could not open the payment window. Check your connection and try again.');
+      } else if (orderId) {
+        // Checkout may have taken the money; Razorpay's webhook credits it anyway.
+        setDepositError(
+          `We could not confirm payment ${orderId} yet. If you paid, it will show in your balance within a few minutes.`,
+        );
+      } else {
+        setDepositError(errorMessage(caught));
+      }
     } finally {
       setSaving(false);
     }
@@ -161,8 +204,9 @@ export function WalletPage() {
       {notice ? <Alert tone="success">{notice}</Alert> : null}
 
       <p className="payments-note">
-        Top-ups are simulated. CampusGig has no payment gateway: the ledger records value, and no
-        real money moves.
+        {balance.razorpay_key_id
+          ? 'Pay securely with UPI (scan the QR or pick your UPI app) or a card, through Razorpay.'
+          : 'Top-ups are simulated. No payment gateway is configured: the ledger records value, and no real money moves.'}
       </p>
 
       <div className="section-head">

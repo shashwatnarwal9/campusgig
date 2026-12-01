@@ -37,6 +37,7 @@ export function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path="/gigs" element={<GigsPage />} />
           <Route path="/my-gigs" element={<MyGigsPage />} />
+          <Route path="/my-gigs/:gigId" element={<GigDetailsPage />} />
           <Route path="/gigs/:gigId" element={<GigDetailsPage />} />
           <Route path="/applied" element={<AppliedGigsPage />} />
           <Route path="/contracts" element={<ContractsPage />} />

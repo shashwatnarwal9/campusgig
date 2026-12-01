@@ -100,6 +100,8 @@ class LedgerTransaction(Base):
     actor_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
+    # The payment gateway's order id, for a real top-up. Unique: credited once.
+    external_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )
@@ -126,6 +128,12 @@ class LedgerTransaction(Base):
             "contract_id",
             unique=True,
             postgresql_where=text("reason IN ('ESCROW_RELEASE', 'ESCROW_REFUND', 'ESCROW_SPLIT')"),
+        ),
+        Index(
+            "uq_ledger_transactions_external_ref",
+            "external_ref",
+            unique=True,
+            postgresql_where=text("external_ref IS NOT NULL"),
         ),
     )
 

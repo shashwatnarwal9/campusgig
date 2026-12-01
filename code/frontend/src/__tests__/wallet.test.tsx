@@ -138,4 +138,52 @@ describe('wallet page', () => {
     expect(await screen.findByText(/at most two decimal places/)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/deposits'))).toBe(false);
   });
+
+  it('pays through Razorpay Checkout when the gateway is on, then confirms the order', async () => {
+    const calls: { path: string; body: unknown }[] = [];
+    let checkoutOptions: Record<string, unknown> = {};
+    vi.stubGlobal(
+      'Razorpay',
+      vi.fn((options: Record<string, unknown>) => {
+        checkoutOptions = options;
+        return { open: () => (options.handler as () => void)() };
+      }),
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input)).pathname;
+        if (init?.method === 'POST') calls.push({ path, body: JSON.parse(String(init.body)) });
+        if (path === '/api/v1/wallet/payments/orders') {
+          return Promise.resolve(
+            json(201, { key_id: 'rzp_test_key', order_id: 'order_ABC', amount_paise: 50000 }),
+          );
+        }
+        if (path === '/api/v1/wallet/payments/confirm') {
+          return Promise.resolve(json(200, { credited: true }));
+        }
+        if (path === '/api/v1/wallet') {
+          return Promise.resolve(
+            json(200, { available_paise: 0, held_paise: 0, razorpay_key_id: 'rzp_test_key' }),
+          );
+        }
+        return Promise.resolve(json(200, emptyPage));
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <WalletPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(await screen.findByLabelText('Add funds (₹)'), { target: { value: '500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add funds' }));
+    expect(await screen.findByText(/added to your available balance/)).toBeInTheDocument();
+
+    expect(checkoutOptions).toMatchObject({ key: 'rzp_test_key', order_id: 'order_ABC' });
+    expect(calls).toEqual([
+      { path: '/api/v1/wallet/payments/orders', body: { amount_paise: 50000 } },
+      { path: '/api/v1/wallet/payments/confirm', body: { order_id: 'order_ABC' } },
+    ]);
+  });
 });
