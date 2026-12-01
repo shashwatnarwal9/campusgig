@@ -49,7 +49,7 @@ export function GigCard({ gig }: { gig: GigSummary }) {
         <span className="gig-card__posted">{formatPostedAgo(gig.created_at)}</span>
       </footer>
 
-      <Link className="btn btn--primary btn--full" to={`/gigs/${gig.id}`}>
+      <Link className="btn btn--secondary btn--full" to={`/gigs/${gig.id}`}>
         View details
       </Link>
     </article>
