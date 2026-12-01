@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination } from '../components/gigs/Pagination';
+import { PostGigDialog } from '../components/gigs/PostGigDialog';
 import { Alert } from '../components/ui/Alert';
 import { Spinner } from '../components/ui/Spinner';
 import {
@@ -21,6 +22,8 @@ export function MyGigsPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,9 +66,9 @@ export function MyGigsPage() {
           title="You haven't posted any gigs yet"
           description="Post a gig and it will appear here for you to manage."
           action={
-            <Link className="btn btn--primary" to="/gigs">
-              Browse gigs
-            </Link>
+            <button className="btn btn--primary" type="button" onClick={() => setPosting(true)}>
+              Post a gig
+            </button>
           }
         />
       ) : null}
@@ -118,6 +121,12 @@ export function MyGigsPage() {
         <Pagination page={result.page} totalPages={result.total_pages} total={result.total} onChange={setPage} />
         </>
       ) : null}
+
+      <PostGigDialog
+        open={posting}
+        onClose={() => setPosting(false)}
+        onCreated={(gig) => navigate(`/gigs/${gig.id}`)}
+      />
     </div>
   );
 }
